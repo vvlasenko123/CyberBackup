@@ -51,13 +51,13 @@ jobs:
           POSTGRES_USER: ${{ vars.POSTGRES_USER || 'postgres' }}
           POSTGRES_DB: ${{ vars.POSTGRES_DB || 'cyber-backup-api' }}
           MINIO_BUCKET_NAME: ${{ vars.MINIO_BUCKET_NAME || 'cyberbackup' }}
-          SMTP_ENABLED: ${{ vars.SMTP_ENABLED || 'false' }}
+          SMTP_ENABLED: ${{ vars.SMTP_ENABLED || secrets.SMTP_ENABLED || 'false' }}
           SMTP_HOST: ${{ vars.SMTP_HOST || 'smtp.gmail.com' }}
           SMTP_PORT: ${{ vars.SMTP_PORT || '587' }}
           SMTP_SECURITY: ${{ vars.SMTP_SECURITY || 'StartTls' }}
-          SMTP_USERNAME: ${{ vars.SMTP_USERNAME }}
+          SMTP_USERNAME: ${{ vars.SMTP_USERNAME || secrets.SMTP_USERNAME }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          SMTP_FROM_ADDRESS: ${{ vars.SMTP_FROM_ADDRESS || vars.SMTP_USERNAME }}
+          SMTP_FROM_ADDRESS: ${{ vars.SMTP_FROM_ADDRESS || vars.SMTP_USERNAME || secrets.SMTP_USERNAME }}
           SMTP_FROM_NAME: ${{ vars.SMTP_FROM_NAME || 'CyberBackup' }}
           SMTP_TIMEOUT_SECONDS: ${{ vars.SMTP_TIMEOUT_SECONDS || '30' }}
         run: |
