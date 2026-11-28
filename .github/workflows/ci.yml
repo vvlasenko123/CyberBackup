@@ -32,6 +32,9 @@ jobs:
       - name: Test
         run: dotnet test backend/Apps/CyberBackup/CyberBackup.sln -c Release --no-build
 
+      - name: Logging checks
+        run: dotnet run --project backend/Tests/Infrastructure.Logging.Checks -c Release
+
   frontend:
     name: Frontend
     runs-on: ubuntu-latest

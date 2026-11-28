@@ -58,6 +58,7 @@ public static class InfrastructureStartUp
         services.AddTransient<IDatabaseMigration, AddAvatarToUsers_202610230001>();
         services.AddTransient<IDatabaseMigration, AddContactsToUsers_202610230002>();
         services.AddTransient<IDatabaseMigration, AddLaboratoryGroups_202610310001>();
+        services.AddTransient<IDatabaseMigration, AddLaboratoryReadIndexes_202611140001>();
         #endregion
 
         #region repositories
