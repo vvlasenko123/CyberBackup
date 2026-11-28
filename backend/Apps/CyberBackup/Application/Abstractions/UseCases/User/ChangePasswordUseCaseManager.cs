@@ -4,6 +4,7 @@ using Application.Abstractions.UseCases.User.Contracts;
 using Application.DTO.Auth;
 using Domain.Repositories;
 using Domain.User.ValueObjects;
+using Infrastructure.Exceptions;
 
 namespace Application.Abstractions.UseCases.User;
 
@@ -47,12 +48,12 @@ public sealed class ChangePasswordUseCaseManager : IChangePasswordUseCaseManager
 
         if (user is null)
         {
-            throw new InvalidOperationException("Пользователь не найден");
+            throw new BusinessException(ErrorCodes.UserNotFound, "Пользователь не найден");
         }
 
         if (!user.IsActive)
         {
-            throw new InvalidOperationException("Пользователь отключен");
+            throw new BusinessException(ErrorCodes.AuthAccountDeactivated, "Пользователь отключен");
         }
 
         var currentPasswordIsValid = _passwordHashService.Verify(

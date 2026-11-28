@@ -4,11 +4,9 @@ using Api.Errors;
 using Application.Abstractions.Services.Auth;
 using Application.Abstractions.UseCases.Auth.Contracts;
 using Application.DTO.Auth;
-using Application.Features.Auth.Login;
 using AutoMapper;
 using Infrastructure.Core.Controllers.Public;
 using Microsoft.AspNetCore.Mvc;
-using Security.Auth.Admin.Constants;
 
 namespace Api.Controllers;
 
@@ -61,10 +59,6 @@ public sealed class AuthController : PublicController
         try
         {
             result = await _loginUseCaseManager.Execute(dto, cancellationToken);
-        }
-        catch (AccountDeactivatedException ex)
-        {
-            return Unauthorized(new { Message = ex.Message });
         }
         catch (InvalidPasswordAttemptException ex)
         {
