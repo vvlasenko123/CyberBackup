@@ -14,6 +14,7 @@ it('fetches a PDF with authorization only on demand and releases it on close', a
     let requests = 0;
     let authorization: string | null = null;
     localStorage.setItem('token', 'preview-token');
+    localStorage.setItem('expiresAt', '2099-01-01T00:00:00Z');
     server.use(http.get(`${API}/preview`, ({ request }) => {
         requests++;
         authorization = request.headers.get('Authorization');

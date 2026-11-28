@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { logoutRequest } from '../../features/auth/session';
 import { Outlet, useNavigate } from 'react-router-dom';
 import './AppLayout.css';
 import type { User, UserRole } from '../../utils/types';
@@ -32,13 +33,7 @@ export const AppLayout: React.FC = () => {
     };
 
     const handleLogout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('refreshToken');
-        localStorage.removeItem('expiresAt');
-        localStorage.removeItem('refreshTokenExpiresAt');
-        localStorage.removeItem('user_id');
-        localStorage.removeItem('user_role');
-        localStorage.removeItem('user_name');
+        void logoutRequest().catch(() => { /* Локальная сессия уже очищена. */ });
         navigate('/login');
     };
 

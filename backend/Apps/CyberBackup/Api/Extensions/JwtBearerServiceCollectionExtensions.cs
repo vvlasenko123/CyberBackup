@@ -66,6 +66,10 @@ public static class JwtBearerServiceCollectionExtensions
         {
             OnMessageReceived = context =>
             {
+                // Явно переданный токен актуальнее cookie другой вкладки/аккаунта.
+                if (context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                    return Task.CompletedTask;
+
                 var accessToken = cookieManager.GetRequestCookie(
                     context.HttpContext,
                     AuthCookieNames.AccessToken);

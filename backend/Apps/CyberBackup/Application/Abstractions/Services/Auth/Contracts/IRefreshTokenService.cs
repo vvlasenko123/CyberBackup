@@ -20,4 +20,7 @@ public interface IRefreshTokenService
     /// <param name="refreshToken">Открытое значение refresh token.</param>
     /// <returns>Хэш refresh token.</returns>
     string Hash(string refreshToken);
+
+    /// <summary>Рассчитать срок действия продлённой сессии.</summary>
+    DateTimeOffset GetExpiresAtUtc(DateTimeOffset nowUtc);
 }

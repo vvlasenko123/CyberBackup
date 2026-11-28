@@ -11,6 +11,7 @@ using Application.Abstractions.Services.Posts.Contracts;
 using Application.Abstractions.Services.Questions;
 using Application.Abstractions.Services.Questions.Contracts;
 using Application.Abstractions.UseCases.Auth.Contracts;
+using Application.Abstractions.UseCases.Auth;
 using Application.Abstractions.UseCases.Auth.Register;
 using Application.Abstractions.UseCases.Calendar;
 using Application.Abstractions.UseCases.Calendar.Contracts;
@@ -50,6 +51,7 @@ public static class ApplicationStartUp
 
         services.AddScoped<IRegisterUseCaseManager, RegisterUseCaseManager>();
         services.AddScoped<ILoginUseCaseManager, LoginUseCaseManager>();
+        services.AddScoped<IRefreshSessionUseCaseManager, RefreshSessionUseCaseManager>();
         services.AddScoped<ILaboratoryService, LaboratoryService>();
         services.AddScoped<ILaboratoryFlagHashService, LaboratoryFlagHashService>();
         services.AddScoped<IGroupService, GroupService>();
