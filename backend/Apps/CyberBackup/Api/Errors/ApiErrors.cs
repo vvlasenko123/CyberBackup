@@ -2,6 +2,8 @@ using Infrastructure.Exceptions;
 using Infrastructure.Exceptions.Base;
 using Microsoft.AspNetCore.Diagnostics;
 using Application.Abstractions.Services;
+using Application.Abstractions.Services.Auth;
+using System.Globalization;
 
 namespace Api.Errors;
 
@@ -10,13 +12,23 @@ internal static class ApiErrors
     internal static Task HandleExceptionAsync(HttpContext context)
     {
         var exception = context.Features.Get<IExceptionHandlerFeature>()!.Error;
+        if (exception is PasswordAttemptsLimitedException limited)
+        {
+            context.Response.Headers.RetryAfter =
+                limited.RetryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+        }
         var (status, error) = FromException(exception);
         context.Response.StatusCode = status;
         return context.Response.WriteAsJsonAsync(error, context.RequestAborted);
     }
 
-    internal static (int Status, ApiError Error) FromException(Exception exception) => exception switch
+    internal static (int Status, object Error) FromException(Exception exception) => exception switch
     {
+        PasswordAttemptsLimitedException error =>
+            (StatusCodes.Status429TooManyRequests, PasswordAttemptResponses.Limited(error)),
+        InvalidPasswordAttemptException error =>
+            (StatusCodes.Status400BadRequest,
+                PasswordAttemptResponses.Invalid(PasswordAttemptResponses.InvalidPassword, error)),
         BaseException error => (StatusFor(error.Code), new ApiError(error.Code, error.Message)),
         BadHttpRequestException error => (error.StatusCode, FromStatus(error.StatusCode)),
         CodedBadRequestException error =>

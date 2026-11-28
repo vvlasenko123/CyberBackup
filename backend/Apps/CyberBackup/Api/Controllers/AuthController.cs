@@ -1,12 +1,12 @@
-using Infrastructure.Exceptions;
-using Api.Auth;
+﻿using Api.Auth;
 using Api.Controllers.Models.Request;
+using Api.Errors;
+using Application.Abstractions.Services.Auth;
 using Application.Abstractions.UseCases.Auth.Contracts;
 using Application.DTO.Auth;
 using AutoMapper;
 using Infrastructure.Core.Controllers.Public;
 using Microsoft.AspNetCore.Mvc;
-using Security.Auth.Admin.Constants;
 
 namespace Api.Controllers;
 
@@ -55,11 +55,15 @@ public sealed class AuthController : PublicController
         CancellationToken cancellationToken)
     {
         var dto = _mapper.Map<LoginRequestDto>(request);
-        var result = await _loginUseCaseManager.Execute(dto, cancellationToken);
-
-        if (result is null)
+        LoginResultDto result;
+        try
         {
-            throw new BusinessException(ErrorCodes.AuthInvalidCredentials, SecurityText.InvalidEmailOrPassword);
+            result = await _loginUseCaseManager.Execute(dto, cancellationToken);
+        }
+        catch (InvalidPasswordAttemptException ex)
+        {
+            // Блокировку после серии неверных попыток (429) отдаёт глобальный обработчик ошибок
+            return Unauthorized(PasswordAttemptResponses.Invalid(PasswordAttemptResponses.InvalidCredentials, ex));
         }
 
         return Ok(result);
