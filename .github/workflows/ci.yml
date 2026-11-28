@@ -19,6 +19,20 @@ jobs:
   backend:
     name: Backend
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cyberbackup_tests
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cyberbackup_tests"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +51,11 @@ jobs:
 
       - name: Logging checks
         run: dotnet run --project backend/Tests/Infrastructure.Logging.Checks -c Release
+
+      - name: Session and notification PostgreSQL checks
+        env:
+          CYBERBACKUP_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Database=cyberbackup_tests;Username=postgres;Password=postgres
+        run: dotnet run --project backend/Tests/Auth.Session.Checks -c Release
 
   frontend:
     name: Frontend
@@ -57,6 +76,9 @@ jobs:
 
       - name: Tests
         run: npm test
+
+      - name: Test types
+        run: npm run test:typecheck
 
       - name: Build
         run: npm run build

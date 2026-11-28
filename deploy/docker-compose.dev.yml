@@ -76,6 +76,16 @@ services:
       - RefreshTokenOptions__LifetimeDays=7
       - RefreshTokenOptions__TokenBytes=64
 
+      - SmtpOptions__Enabled=${SMTP_ENABLED:-false}
+      - SmtpOptions__Host=${SMTP_HOST:-smtp.gmail.com}
+      - SmtpOptions__Port=${SMTP_PORT:-587}
+      - SmtpOptions__Security=${SMTP_SECURITY:-StartTls}
+      - SmtpOptions__Username=${SMTP_USERNAME:-}
+      - SmtpOptions__Password=${SMTP_PASSWORD:-}
+      - SmtpOptions__FromAddress=${SMTP_FROM_ADDRESS:-}
+      - SmtpOptions__FromName=${SMTP_FROM_NAME:-CyberBackup}
+      - SmtpOptions__TimeoutSeconds=${SMTP_TIMEOUT_SECONDS:-30}
+
       - AuthTokenOptions__ClientId=web-client
       - AuthTokenOptions__Scopes__0=identity
     

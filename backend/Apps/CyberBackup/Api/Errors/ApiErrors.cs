@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Application.Abstractions.Services;
 using Application.Abstractions.Services.Auth;
 using System.Globalization;
+using Application.Abstractions.Services.Mail;
 
 namespace Api.Errors;
 
@@ -24,6 +25,10 @@ internal static class ApiErrors
 
     internal static (int Status, object Error) FromException(Exception exception) => exception switch
     {
+        EmailNotConfiguredException =>
+            (StatusCodes.Status503ServiceUnavailable, new ApiError("mail.not_configured", "Отправка почты не настроена")),
+        EmailDeliveryException =>
+            (StatusCodes.Status502BadGateway, new ApiError("mail.delivery_failed", "SMTP-сервер не подтвердил отправку письма")),
         PasswordAttemptsLimitedException error =>
             (StatusCodes.Status429TooManyRequests, PasswordAttemptResponses.Limited(error)),
         InvalidPasswordAttemptException error =>

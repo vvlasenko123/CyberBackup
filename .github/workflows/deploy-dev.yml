@@ -51,6 +51,15 @@ jobs:
           POSTGRES_USER: ${{ vars.POSTGRES_USER || 'postgres' }}
           POSTGRES_DB: ${{ vars.POSTGRES_DB || 'cyber-backup-api' }}
           MINIO_BUCKET_NAME: ${{ vars.MINIO_BUCKET_NAME || 'cyberbackup' }}
+          SMTP_ENABLED: ${{ vars.SMTP_ENABLED || 'false' }}
+          SMTP_HOST: ${{ vars.SMTP_HOST || 'smtp.gmail.com' }}
+          SMTP_PORT: ${{ vars.SMTP_PORT || '587' }}
+          SMTP_SECURITY: ${{ vars.SMTP_SECURITY || 'StartTls' }}
+          SMTP_USERNAME: ${{ vars.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM_ADDRESS: ${{ vars.SMTP_FROM_ADDRESS || vars.SMTP_USERNAME }}
+          SMTP_FROM_NAME: ${{ vars.SMTP_FROM_NAME || 'CyberBackup' }}
+          SMTP_TIMEOUT_SECONDS: ${{ vars.SMTP_TIMEOUT_SECONDS || '30' }}
         run: |
           set -euo pipefail
           DEV_BIND_IP=0.0.0.0
@@ -79,6 +88,22 @@ jobs:
             echo "::error::Set these in the GitHub environment 'dev':$missing"
             exit 1
           fi
+
+          case "$SMTP_ENABLED" in
+            true|false) ;;
+            *) echo "::error::SMTP_ENABLED must be true or false"; exit 1 ;;
+          esac
+          smtp_names="SMTP_ENABLED SMTP_HOST SMTP_PORT SMTP_SECURITY SMTP_USERNAME SMTP_PASSWORD
+            SMTP_FROM_ADDRESS SMTP_FROM_NAME SMTP_TIMEOUT_SECONDS"
+          for name in $smtp_names; do
+            value="${!name}"
+            case "$value" in *"'"*|*$'\n'*) echo "::error::$name must not contain quotes or newlines"; exit 1 ;; esac
+            if [ "$SMTP_ENABLED" = true ] && [ -z "$value" ]; then
+              echo "::error::Set $name in the GitHub environment 'dev' before enabling SMTP"
+              exit 1
+            fi
+          done
+          names="$names $smtp_names"
 
           umask 077
           : > dev.env

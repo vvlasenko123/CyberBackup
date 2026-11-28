@@ -11,6 +11,7 @@ using Application.Abstractions.UseCases.Auth;
 using Application.DTO.Auth;
 using Dapper;
 using Domain.Auth;
+using Domain.Calendar;
 using Domain.User;
 using Domain.User.Enums;
 using Domain.User.ValueObjects;
@@ -37,7 +38,8 @@ try
         CREATE TABLE users (
             id uuid PRIMARY KEY, email text, full_name text, password text, role integer,
             is_active boolean, must_change_password boolean, created_by uuid,
-            created_at timestamptz, updated_at timestamptz);
+            created_at timestamptz, updated_at timestamptz,
+            avatar_path text, avatar_updated_at timestamptz, phone text, telegram text, vk text);
         CREATE TABLE refresh_tokens (
             id uuid PRIMARY KEY, user_id uuid REFERENCES users(id), token_hash text UNIQUE,
             session_id uuid, created_at_utc timestamptz, expires_at_utc timestamptz,
@@ -55,7 +57,7 @@ try
     var userId = Guid.NewGuid();
     var sessionId = Guid.NewGuid();
     await users.CreateUserAsync(new UserModel(userId, new Email("test@example.com"), new FullName("Test User"),
-        new PasswordHash("hash"), UserRole.Teacher, true, true, null, now, now), default);
+        new PasswordHash("hash"), UserRole.Teacher, true, true, null, now, now, null, null, null, null, null), default);
 
     async Task<string> CreateToken(DateTimeOffset expiry)
     {
@@ -107,7 +109,31 @@ try
     var inactive = await CreateToken(now.AddDays(1));
     await db.ExecuteAsync("UPDATE users SET is_active = false WHERE id = @Id", new { Id = userId }, default);
     Check(await sessions.Execute(inactive, default) is null, "inactive user rejected");
-    Console.WriteLine("Passed: session extension, JWT claims, concurrent tabs, missing/unknown/expired/revoked tokens, inactive account.");
+    await db.ExecuteAsync("""
+        CREATE TABLE notifications (
+            id uuid PRIMARY KEY, user_id uuid REFERENCES users(id), calendar_event_id uuid,
+            title text NOT NULL, message text NOT NULL, is_read boolean NOT NULL,
+            created_at_utc timestamptz NOT NULL);
+        """, null, default);
+    var notifications = new NotificationRepository(db);
+    var otherUser = Guid.NewGuid();
+    await users.CreateUserAsync(new UserModel(otherUser, new Email("other@example.com"), new FullName("Other User"),
+        new PasswordHash("hash"), UserRole.Student, true, false, null, now, now, null, null, null, null, null), default);
+    for (var i = 0; i < 55; i++)
+        await notifications.CreateAsync(new NotificationModel(Guid.NewGuid(), userId, null,
+            $"Notification {i}", "Message", false, now.AddMinutes(i)), default);
+    await notifications.CreateAsync(new NotificationModel(Guid.NewGuid(), otherUser, null,
+        "Other user", "Private", false, now.AddDays(1)), default);
+    var history = await notifications.GetForUserAsync(userId, 50, default);
+    Check(history.Count == 50, "notification history limited to 50");
+    Check(history.All(x => x.UserId == userId), "history never contains another user's notifications");
+    Check(history.First().Title == "Notification 54" && history.Last().Title == "Notification 5", "newest notifications first");
+    await notifications.MarkAllReadAsync(userId, default);
+    await notifications.MarkAllReadAsync(userId, default);
+    Check((await notifications.GetForUserAsync(userId, 50, default)).All(x => x.IsRead), "mark-all-read is idempotent");
+    Check(!(await notifications.GetForUserAsync(otherUser, 50, default)).Single().IsRead,
+        "mark-all-read does not modify another user's notifications");
+    Console.WriteLine("Passed: session extension, JWT claims, concurrent tabs, missing/unknown/expired/revoked tokens, inactive account, notification history/isolation/read status.");
 }
 finally
 {

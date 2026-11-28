@@ -107,3 +107,31 @@ cd ~/CyberBackup
 docker compose -p cyberbackup-dev --env-file deploy/.env.dev.local -f deploy/docker-compose.dev.yml ps
 docker compose -p cyberbackup-dev --env-file deploy/.env.dev.local -f deploy/docker-compose.dev.yml logs -f backend
 ```
+
+
+## Почта через Gmail
+
+Отправка выключена, пока не настроен SMTP. Для Gmail включите [двухэтапную аутентификацию и создайте пароль приложения](https://support.google.com/mail/answer/185833?hl=ru) с именем `CyberBackup`. Используйте выданный пароль приложения без пробелов.
+
+В GitHub → Settings → Environments → `dev` добавьте:
+
+| Тип | Имя | Значение |
+| --- | --- | --- |
+| Variable | `SMTP_ENABLED` | `true` |
+| Variable | `SMTP_USERNAME` | полный адрес Gmail отправителя |
+| Variable | `SMTP_FROM_ADDRESS` | тот же адрес Gmail (по умолчанию берётся из `SMTP_USERNAME`) |
+| Secret | `SMTP_PASSWORD` | пароль приложения Google |
+
+По умолчанию используются `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURITY=StartTls`, `SMTP_FROM_NAME=CyberBackup`, `SMTP_TIMEOUT_SECONDS=30`. Эти значения также можно задать как Variables. Workflow записывает настройки в env-файл стенда; Compose передаёт их в `SmtpOptions__*`. Для локального и production-запуска заполните SMTP-поля в env-файле по примеру `deploy/.env.dev.example` или `deploy/.env.prod.example`. Сам пароль в репозиторий не добавляйте.
+
+После нового деплоя выполните под суперадминистратором:
+
+```http
+POST /public/api/v1/admin/mail/test
+Authorization: Bearer <accessToken суперадминистратора>
+Content-Type: application/json
+
+{"to":"test-recipient@example.com"}
+```
+
+Endpoint отправляет фиксированное тестовое письмо и возвращает `messageId` со статусом `accepted`, когда SMTP-сервер принял письмо. Проверьте входящие и папку «Спам» у получателя: принятие SMTP-сервером ещё не подтверждает доставку во входящие. При выключенной почте возвращается `503`, при ошибке SMTP — `502`. Письма автоматически при деплое не отправляются.

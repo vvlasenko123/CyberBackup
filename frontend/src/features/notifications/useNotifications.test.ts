@@ -79,3 +79,42 @@ it('cancels pending reconnect on unmount and closes socket on error', async () =
     act(() => Socket.instances[0].onerror?.()); expect(Socket.instances[0].close).toHaveBeenCalled();
     unmount(); act(() => vi.advanceTimersByTime(60_000)); expect(Socket.instances).toHaveLength(1); expect(vi.getTimerCount()).toBe(0);
 });
+
+it('uses the renewed token when reconnecting and stops reconnecting after logout', async () => {
+    setSession(); vi.useFakeTimers();
+    renderHook(useNotifications); await act(async () => {});
+    localStorage.setItem('token', tokenFor('teacher'));
+    act(() => { Socket.instances[0].close(); vi.advanceTimersByTime(1000); });
+    expect(Socket.instances[1].url).toContain(`access_token=${encodeURIComponent(tokenFor('teacher'))}`);
+    localStorage.removeItem('token');
+    act(() => { Socket.instances[1].close(); vi.advanceTimersByTime(60_000); });
+    expect(Socket.instances).toHaveLength(2);
+});
+
+it('handles several SignalR frames in one message and ignores unrelated targets', async () => {
+    setSession();
+    const { result } = renderHook(useNotifications);
+    await act(async () => {});
+    act(() => Socket.instances[0].onmessage?.({ data: [
+        { type: 6 },
+        { type: 1, target: 'OtherMessage', arguments: [notification('ignored')] },
+        { type: 1, target: 'NotificationReceived', arguments: [notification('first')] },
+        { type: 1, target: 'NotificationReceived', arguments: [notification('second')] },
+    ].map(value => JSON.stringify(value) + '\x1e').join('') }));
+    expect(result.current.notifications.map(item => item.id)).toEqual(['second', 'first']);
+    expect(result.current.latestToast?.id).toBe('second');
+    expect(result.current.unreadCount).toBe(2);
+});
+
+it('finishes loading history and sorts it by creation time', async () => {
+    setSession();
+    vi.mocked(axiosInstance.get).mockResolvedValue({ data: [
+        { ...notification('old'), createdAtUtc: '2025-01-01', isRead: true },
+        { ...notification('new'), createdAtUtc: '2026-01-01', isRead: false },
+    ] });
+    const { result } = renderHook(useNotifications);
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.notifications.map(item => item.id)).toEqual(['new', 'old']);
+    expect(result.current.unreadCount).toBe(1);
+});

@@ -7,6 +7,8 @@ using Application.Abstractions.Services.Laboratories.Contracts;
 using Application.Abstractions.Services.Posts.Contracts;
 using Application.Abstractions.Services.Questions.Contracts;
 using Domain.Repositories;
+using Infrastructure.Mail;
+using Application.Abstractions.Services.Mail;
 using Infrastructure.Auth.Options;
 using Infrastructure.Auth.Services;
 using Infrastructure.Database.Migrations.Contracts;
@@ -31,6 +33,8 @@ public static class InfrastructureStartUp
     public static void AddInfrastructure(this IServiceCollection services)
     {
         #region options
+        services.AddOptions<SmtpOptions>().BindConfigurationOptions();
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddOptions<JwtOptions>().BindConfigurationOptions();
         services.AddOptions<RefreshTokenOptions>().BindConfigurationOptions();
         services.AddOptions<AuthTokenOptions>().BindConfigurationOptions();
