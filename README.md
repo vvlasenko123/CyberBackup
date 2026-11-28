@@ -33,6 +33,8 @@ docker compose -f deploy/docker-compose.dev.yml up --build -d --wait
 
 `npm ci` выполняется при сборке frontend. После изменения `package-lock.json` повторите `up --build`. Порты и адреса можно задать через `--env-file deploy/.env.dev.local` по примеру `deploy/.env.dev.example`.
 
+MinIO собирается из исходников фиксированного релиза `RELEASE.2025-10-15T17-29-55Z` через `deploy/minio/Dockerfile`: upstream перешёл на [распространение исходников](https://github.com/minio/minio#source-only-distribution), готовый образ `minio/minio:latest` больше не используется. Первая сборка скачивает Go-зависимости и занимает больше времени; последующие используют Docker cache.
+
 ---
 
 ### 🏭 Production
