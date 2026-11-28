@@ -16,6 +16,7 @@ using Infrastucture.S3;
 using Api.Services.Laboratories;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
+using Api.Services.Avatars;
 
 namespace Api;
 
@@ -70,6 +71,7 @@ public class StartUp
         services.AddApplication();
         services.AddHttpContextAccessor();
         services.AddScoped<ILaboratoryReportUploadRequestFactory, LaboratoryReportUploadRequestFactory>();
+        services.AddScoped<IAvatarUploadRequestFactory, AvatarUploadRequestFactory>();
     }
 
     /// <summary>
