@@ -90,6 +90,8 @@ docker compose -f deploy/docker-compose.dev.yml up --build --force-recreate
 
 `.github/workflows/ci.yml` проверяет сборку, тесты frontend, журналирование и конфигурацию Compose. `.github/workflows/deploy-dev.yml` после обновления `main` или ручного запуска прогоняет CI, готовит env-файл на сервере и запускает Compose по SSH с именем `cyberbackup-dev`. Порты API и frontend по умолчанию `15000` и `5173`. PostgreSQL и MinIO доступны только с самого сервера.
 
+В dev-деплое MinIO собирается на GitHub runner с кешем GitHub Actions и передаётся на сервер по SSH в сжатом виде. Тег образа зависит от Dockerfile и архитектуры сервера (`amd64`/`arm64`). Если такой образ уже есть на сервере, сборка и передача пропускаются. Сервер собирает только backend и frontend; локальный `up --build` по-прежнему собирает MinIO самостоятельно.
+
 | Тип | Настройки окружения GitHub `dev` |
 | --- | --- |
 | Variables | `DEV_HOST`, `DEV_SSH_USER`, `SUPERADMIN_EMAIL` |

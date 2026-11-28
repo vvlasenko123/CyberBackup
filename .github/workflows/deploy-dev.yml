@@ -36,6 +36,8 @@ jobs:
       BACKEND_PORT: ${{ vars.DEV_BACKEND_PORT || '15000' }}
       FRONTEND_PORT: ${{ vars.DEV_FRONTEND_PORT || '5173' }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Write env file
         env:
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
@@ -111,6 +113,56 @@ jobs:
             ServerAliveInterval 30
           EOF
 
+      - name: Check MinIO image on server
+        id: minio
+        run: |
+          set -euo pipefail
+          arch=$(ssh dev "docker version --format '{{.Server.Arch}}'")
+          case "$arch" in
+            amd64|arm64) ;;
+            *) echo "::error::Unsupported server architecture: $arch"; exit 1 ;;
+          esac
+          recipe=$(sha256sum deploy/minio/Dockerfile | cut -d ' ' -f 1)
+          image="cyberbackup-minio:$recipe-$arch"
+          printf 'arch=%s\nimage=%s\n' "$arch" "$image" >> "$GITHUB_OUTPUT"
+          printf "MINIO_IMAGE='%s'\n" "$image" >> dev.env
+          if ssh dev docker image inspect "$image" >/dev/null 2>&1; then
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up QEMU for ARM server
+        if: steps.minio.outputs.build == 'true' && steps.minio.outputs.arch == 'arm64'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        if: steps.minio.outputs.build == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build MinIO on runner
+        if: steps.minio.outputs.build == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/minio
+          platforms: linux/${{ steps.minio.outputs.arch }}
+          tags: ${{ steps.minio.outputs.image }}
+          load: true
+          cache-from: type=gha,scope=dev-minio-${{ steps.minio.outputs.arch }}
+          cache-to: type=gha,mode=max,scope=dev-minio-${{ steps.minio.outputs.arch }}
+
+      - name: Upload MinIO image
+        if: steps.minio.outputs.build == 'true'
+        env:
+          MINIO_IMAGE: ${{ steps.minio.outputs.image }}
+        run: |
+          set -euo pipefail
+          docker save "$MINIO_IMAGE" | gzip -1 | ssh dev docker load
+
       - name: Upload env file
         run: scp dev.env "dev:$APP_DIR/deploy/.env.dev.local.new"
 
@@ -127,7 +179,9 @@ jobs:
           chmod 600 deploy/.env.dev.local
 
           compose=(docker compose -p cyberbackup-dev --env-file deploy/.env.dev.local -f deploy/docker-compose.dev.yml)
-          "${compose[@]}" up --build -d --wait --wait-timeout 600
+          # MinIO is already loaded; avoid downloading Go and compiling it on the server.
+          "${compose[@]}" build backend frontend
+          "${compose[@]}" up --no-build -d --wait --wait-timeout 600
           docker image prune -f >/dev/null
           "${compose[@]}" ps
           EOF

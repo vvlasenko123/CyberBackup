@@ -27,6 +27,7 @@ services:
       retries: 10
 
   minio:
+    image: ${MINIO_IMAGE:-cyberbackup-minio:local}
     build:
       context: ./minio
     restart: unless-stopped
