@@ -74,6 +74,21 @@ public sealed class MinioObjectStorage
         await _client.GetObjectAsync(getObjectArgs, cancellationToken);
     }
 
+    public async Task<Stream> OpenReadAsync(string objectName, CancellationToken cancellationToken)
+    {
+        await EnsureBucketExistsAsync(cancellationToken);
+
+        var result = new MemoryStream();
+        var args = new GetObjectArgs()
+            .WithBucket(_options.BucketName)
+            .WithObject(objectName)
+            .WithCallbackStream(stream => stream.CopyTo(result));
+
+        await _client.GetObjectAsync(args, cancellationToken);
+        result.Position = 0;
+        return result;
+    }
+    
     public Task DeleteAsync(string objectName, CancellationToken cancellationToken)
         => _client.RemoveObjectAsync(new RemoveObjectArgs()
             .WithBucket(_options.BucketName).WithObject(objectName), cancellationToken);
