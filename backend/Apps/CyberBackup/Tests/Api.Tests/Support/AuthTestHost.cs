@@ -56,7 +56,7 @@ internal sealed class AuthTestHost : IDisposable
     internal IHost Host { get; }
     internal HttpClient Client { get; }
 
-    internal AuthTestHost()
+    internal AuthTestHost(Action<IServiceCollection>? configureServices = null)
     {
         var passwordHash = new BcryptPasswordHashService(Options.Create(new PasswordHashOptions {
             Pepper = Convert.ToBase64String(new byte[32]), WorkFactor = 10,
@@ -116,6 +116,7 @@ internal sealed class AuthTestHost : IDisposable
                 services.AddSingleton(Mock.Of<IRegisterUseCaseManager>());
                 services.AddScoped<ILoginUseCaseManager, LoginUseCaseManager>();
                 services.AddScoped<IRefreshSessionUseCaseManager, RefreshSessionUseCaseManager>();
+                configureServices?.Invoke(services);
             })
             .Configure(app => new StartUp(app.ApplicationServices.GetRequiredService<IWebHostEnvironment>(),
                 new ConfigurationBuilder().Build()).Configure(app))).Start();
