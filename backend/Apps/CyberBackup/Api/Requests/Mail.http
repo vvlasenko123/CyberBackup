@@ -1,0 +1,41 @@
+@baseUrl = http://ip:port
+@superadminEmail = emailadmin
+@superadminPassword = password admin
+@recipient = тестовая почта
+
+### 1. Вход суперадминистратора
+POST {{baseUrl}}/public/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{superadminEmail}}",
+  "password": "{{superadminPassword}}"
+}
+
+> {%
+    client.global.clear("mailAccessToken");
+    client.test("Вход выполнен", function () {
+        client.assert(response.status === 200, "Ожидался HTTP 200");
+        client.assert(!!response.body.accessToken, "В ответе отсутствует accessToken");
+    });
+    if (response.status === 200 && response.body.accessToken) {
+        client.global.set("mailAccessToken", response.body.accessToken);
+    }
+%}
+
+### 2. Тестовое письмо
+POST {{baseUrl}}/public/api/v1/admin/mail/test
+Authorization: Bearer {{mailAccessToken}}
+Content-Type: application/json
+
+{
+  "to": "{{recipient}}"
+}
+
+> {%
+    client.test("SMTP принял письмо", function () {
+        client.assert(response.status === 200, "Ожидался HTTP 200");
+        client.assert(response.body.status === "accepted", "SMTP не подтвердил приём письма");
+        client.assert(!!response.body.messageId, "В ответе отсутствует messageId");
+    });
+%}

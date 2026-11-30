@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { API, server } from '../test/mocks/server';
+import { tokenFor } from '../test/helpers/session';
 import ProtectedRoute from './ProtectedRoute';
 import { renderPage } from '../test/render';
 import { setSession } from '../test/helpers/session';
@@ -9,18 +13,19 @@ function renderProtected(roles = ['student'], path = '/private') {
 }
 
 describe('ProtectedRoute', () => {
-    it.each(['token', 'expiresAt'])('redirects when %s is missing', key => {
+    it.each(['token'])('redirects when %s is missing', key => {
         setSession();
         localStorage.removeItem(key);
         renderProtected();
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/login');
         expect(screen.queryByText('Private content')).not.toBeInTheDocument();
     });
-    it('clears an expired session and redirects to login', () => {
+    it('clears an expired session and redirects when refresh is rejected', async () => {
+        server.use(http.post(`${API}/public/auth/refresh`, () => new HttpResponse(null, { status: 401 })));
         setSession();
         localStorage.setItem('expiresAt', '2000-01-01T00:00:00Z');
         renderProtected();
-        expect(screen.getByLabelText('Current route')).toHaveTextContent('/login');
+        await waitFor(() => expect(screen.getByLabelText('Current route')).toHaveTextContent('/login'));
         for (const key of ['token', 'expiresAt', 'user_role', 'user_name']) {
             expect(localStorage.getItem(key)).toBeNull();
         }
@@ -49,15 +54,40 @@ describe('ProtectedRoute', () => {
     });
 });
 
-it.each(['not-a-date', '2026-01-01T12:00:00.000Z'])('rejects invalid or exactly expired expiry: %s', expiresAt => {
+it.each(['not-a-date', '2026-01-01T12:00:00.000Z'])('rejects invalid or exactly expired expiry when refresh is rejected: %s', async expiresAt => {
+    server.use(http.post(`${API}/public/auth/refresh`, () => new HttpResponse(null, { status: 401 })));
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T12:00:00.000Z'));
     setSession(); localStorage.setItem('expiresAt', expiresAt);
     renderProtected();
-    expect(screen.getByLabelText('Current route')).toHaveTextContent('/login');
+    await waitFor(() => expect(screen.getByLabelText('Current route')).toHaveTextContent('/login'));
     expect(localStorage.getItem('token')).toBeNull();
 });
 it('allows the last millisecond before expiration', () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01T12:00:00.000Z') - 1);
     setSession(); localStorage.setItem('expiresAt', '2026-01-01T12:00:00.000Z');
     renderProtected(); expect(screen.getByText('Private content')).toBeInTheDocument();
+});
+
+
+it('restores an expired session before displaying the protected page', async () => {
+    setSession(); localStorage.setItem('expiresAt', '2000-01-01');
+    server.use(http.post(`${API}/public/auth/refresh`, () => HttpResponse.json({
+        accessToken: tokenFor(), expiresAt: '2099-01-01',
+    })));
+    renderProtected();
+    expect(await screen.findByText('Private content')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Current route')).not.toBeInTheDocument();
+});
+
+it('keeps the session and lets the user retry after a refresh network failure', async () => {
+    setSession(); localStorage.setItem('expiresAt', '2000-01-01');
+    server.use(http.post(`${API}/public/auth/refresh`, () => HttpResponse.error()));
+    renderProtected();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Проверьте соединение');
+    expect(localStorage.getItem('token')).toBe(tokenFor());
+    server.use(http.post(`${API}/public/auth/refresh`, () => HttpResponse.json({
+        accessToken: tokenFor(), expiresAt: '2099-01-01',
+    })));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Private content')).toBeInTheDocument();
 });

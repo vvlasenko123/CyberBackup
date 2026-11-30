@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { API, server } from '../test/mocks/server';
+import { describe, expect, it, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import LogOut from './LogOut';
 import ProtectedRoute from '../components/ProtectedRoute';
@@ -6,6 +8,7 @@ import { renderPage } from '../test/render';
 import { setSession } from '../test/helpers/session';
 
 describe('LogOut', () => {
+    beforeEach(() => server.use(http.post(`${API}/public/auth/logout`, () => new HttpResponse(null, { status: 204 }))));
     it('removes session credentials and prevents access to a protected page', () => {
         setSession();
         for (const key of ['refreshToken', 'refreshTokenExpiresAt', 'user_id']) localStorage.setItem(key, 'test');

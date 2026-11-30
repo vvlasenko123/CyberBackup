@@ -19,6 +19,20 @@ jobs:
   backend:
     name: Backend
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cyberbackup_tests
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cyberbackup_tests"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -28,6 +42,20 @@ jobs:
 
       - name: Build
         run: dotnet build backend/Apps/CyberBackup/CyberBackup.sln -c Release
+
+      - name: Tests
+        run: dotnet test backend/Apps/CyberBackup/Tests/Api.Tests/Api.Tests.csproj -c Release --no-build
+
+      - name: Test
+        run: dotnet test backend/Apps/CyberBackup/CyberBackup.sln -c Release --no-build
+
+      - name: Logging checks
+        run: dotnet run --project backend/Tests/Infrastructure.Logging.Checks -c Release
+
+      - name: Session and notification PostgreSQL checks
+        env:
+          CYBERBACKUP_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Database=cyberbackup_tests;Username=postgres;Password=postgres
+        run: dotnet run --project backend/Tests/Auth.Session.Checks -c Release
 
       - name: Backend integration tests
         run: docker compose -f deploy/docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
@@ -55,6 +83,9 @@ jobs:
 
       - name: Tests
         run: npm test
+
+      - name: Test types
+        run: npm run test:typecheck
 
       - name: Build
         run: npm run build

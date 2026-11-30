@@ -22,13 +22,15 @@ public sealed class RefreshTokenService : IRefreshTokenService
         var bytes = RandomNumberGenerator.GetBytes(_options.TokenBytes);
         var refreshToken = ToBase64Url(bytes);
         var refreshTokenHash = Hash(refreshToken);
-        var expiresAtUtc = createdAtUtc.AddDays(_options.LifetimeDays);
+        var expiresAtUtc = GetExpiresAtUtc(createdAtUtc);
 
         return new GeneratedRefreshTokenDto(
             RefreshToken: refreshToken,
             RefreshTokenHash: refreshTokenHash,
             ExpiresAtUtc: expiresAtUtc);
     }
+
+    public DateTimeOffset GetExpiresAtUtc(DateTimeOffset nowUtc) => nowUtc.AddDays(_options.LifetimeDays);
 
     public string Hash(string refreshToken)
     {

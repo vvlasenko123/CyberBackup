@@ -1,11 +1,13 @@
 ﻿using Api.Auth;
 using Api.Controllers.Models.Request;
+using Api.Errors;
+using Application.Abstractions.Services.Auth;
 using Application.Abstractions.UseCases.Auth.Contracts;
 using Application.DTO.Auth;
-using Application.Features.Auth.Login;
 using AutoMapper;
 using Infrastructure.Core.Controllers.Public;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Security.Auth.Admin.Constants;
 
 namespace Api.Controllers;
@@ -17,6 +19,8 @@ namespace Api.Controllers;
 [Route("auth")]
 public sealed class AuthController : PublicController
 {
+    private readonly IRefreshSessionUseCaseManager _sessions;
+    private readonly ICookieManager _cookies;
     private readonly IMapper _mapper;
     private readonly IRegisterUseCaseManager _registerUseCaseManager;
     private readonly ILoginUseCaseManager _loginUseCaseManager;
@@ -24,11 +28,40 @@ public sealed class AuthController : PublicController
     public AuthController(
         IMapper mapper,
         IRegisterUseCaseManager registerUseCaseManager,
-        ILoginUseCaseManager loginUseCaseManager)
+        ILoginUseCaseManager loginUseCaseManager,
+        IRefreshSessionUseCaseManager sessions,
+        ICookieManager cookies)
     {
+        _sessions = sessions;
+        _cookies = cookies;
         _mapper = mapper;
         _registerUseCaseManager = registerUseCaseManager;
         _loginUseCaseManager = loginUseCaseManager;
+    }
+
+    /// <summary>Продлить сессию по HttpOnly refresh-cookie.</summary>
+    [HttpPost("refresh")]
+    [Consumes("application/json")]
+    [AppendLoginCookies]
+    public async Task<IActionResult> Refresh(CancellationToken cancellationToken)
+    {
+        var token = _cookies.GetRequestCookie(HttpContext, AuthCookieNames.RefreshToken);
+        var result = await _sessions.Execute(token ?? string.Empty, cancellationToken);
+        Response.Headers.CacheControl = "no-store";
+        return result is null ? Unauthorized() : Ok(result);
+    }
+
+    /// <summary>Завершить сессию и удалить auth-cookie.</summary>
+    [HttpPost("logout")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> Logout(CancellationToken cancellationToken)
+    {
+        var token = _cookies.GetRequestCookie(HttpContext, AuthCookieNames.RefreshToken);
+        await _sessions.Logout(token ?? string.Empty, cancellationToken);
+        var options = new CookieOptions { Path = "/", HttpOnly = true, Secure = true, SameSite = SameSiteMode.None };
+        _cookies.DeleteCookie(HttpContext, AuthCookieNames.AccessToken, options);
+        _cookies.DeleteCookie(HttpContext, AuthCookieNames.RefreshToken, options);
+        return NoContent();
     }
 
     /// <summary>
@@ -55,19 +88,15 @@ public sealed class AuthController : PublicController
         CancellationToken cancellationToken)
     {
         var dto = _mapper.Map<LoginRequestDto>(request);
-        LoginResultDto? result;
+        LoginResultDto result;
         try
         {
             result = await _loginUseCaseManager.Execute(dto, cancellationToken);
         }
-        catch (AccountDeactivatedException ex)
+        catch (InvalidPasswordAttemptException ex)
         {
-            return Unauthorized(new { Message = ex.Message });
-        }
-
-        if (result is null)
-        {
-            return Unauthorized(new { Message = SecurityText.InvalidEmailOrPassword });
+            // Блокировку после серии неверных попыток (429) отдаёт глобальный обработчик ошибок
+            return Unauthorized(PasswordAttemptResponses.Invalid(PasswordAttemptResponses.InvalidCredentials, ex));
         }
 
         return Ok(result);

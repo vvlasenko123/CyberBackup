@@ -36,6 +36,8 @@ jobs:
       BACKEND_PORT: ${{ vars.DEV_BACKEND_PORT || '15000' }}
       FRONTEND_PORT: ${{ vars.DEV_FRONTEND_PORT || '5173' }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Write env file
         env:
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
@@ -49,20 +51,30 @@ jobs:
           POSTGRES_USER: ${{ vars.POSTGRES_USER || 'postgres' }}
           POSTGRES_DB: ${{ vars.POSTGRES_DB || 'cyber-backup-api' }}
           MINIO_BUCKET_NAME: ${{ vars.MINIO_BUCKET_NAME || 'cyberbackup' }}
+          SMTP_ENABLED: ${{ vars.SMTP_ENABLED || secrets.SMTP_ENABLED || 'false' }}
+          SMTP_HOST: ${{ vars.SMTP_HOST || 'smtp.gmail.com' }}
+          SMTP_PORT: ${{ vars.SMTP_PORT || '587' }}
+          SMTP_SECURITY: ${{ vars.SMTP_SECURITY || 'StartTls' }}
+          SMTP_USERNAME: ${{ vars.SMTP_USERNAME || secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM_ADDRESS: ${{ vars.SMTP_FROM_ADDRESS || vars.SMTP_USERNAME || secrets.SMTP_USERNAME }}
+          SMTP_FROM_NAME: ${{ vars.SMTP_FROM_NAME || 'CyberBackup' }}
+          SMTP_TIMEOUT_SECONDS: ${{ vars.SMTP_TIMEOUT_SECONDS || '30' }}
         run: |
           set -euo pipefail
           DEV_BIND_IP=0.0.0.0
           DEV_BACKEND_PORT="$BACKEND_PORT"
           DEV_FRONTEND_PORT="$FRONTEND_PORT"
-          # Loopback-only ports, shifted away from the defaults that other stacks on the host may use.
           DEV_POSTGRES_PORT=15432
           DEV_MINIO_API_PORT=19000
           DEV_MINIO_CONSOLE_PORT=19001
           DEV_API_BASE_URL="http://$DEV_HOST:$BACKEND_PORT"
           DEV_FRONTEND_ORIGIN="http://$DEV_HOST:$FRONTEND_PORT"
+          BUILD_CONFIGURATION=Debug
 
-          names="DEV_HOST SSH_USER DEV_BIND_IP DEV_BACKEND_PORT DEV_FRONTEND_PORT
-            DEV_POSTGRES_PORT DEV_MINIO_API_PORT DEV_MINIO_CONSOLE_PORT DEV_API_BASE_URL DEV_FRONTEND_ORIGIN POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB
+          names="DEV_HOST SSH_USER BUILD_CONFIGURATION DEV_BIND_IP DEV_BACKEND_PORT DEV_FRONTEND_PORT
+            DEV_POSTGRES_PORT DEV_MINIO_API_PORT DEV_MINIO_CONSOLE_PORT
+            DEV_API_BASE_URL DEV_FRONTEND_ORIGIN POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB
             MINIO_ROOT_USER MINIO_ROOT_PASSWORD MINIO_BUCKET_NAME JWT_SIGNING_KEY PASSWORD_HASH_PEPPER
             SUPERADMIN_EMAIL SUPERADMIN_PASSWORD SUPERADMIN_FULL_NAME"
           missing=""
@@ -76,6 +88,22 @@ jobs:
             echo "::error::Set these in the GitHub environment 'dev':$missing"
             exit 1
           fi
+
+          case "$SMTP_ENABLED" in
+            true|false) ;;
+            *) echo "::error::SMTP_ENABLED must be true or false"; exit 1 ;;
+          esac
+          smtp_names="SMTP_ENABLED SMTP_HOST SMTP_PORT SMTP_SECURITY SMTP_USERNAME SMTP_PASSWORD
+            SMTP_FROM_ADDRESS SMTP_FROM_NAME SMTP_TIMEOUT_SECONDS"
+          for name in $smtp_names; do
+            value="${!name}"
+            case "$value" in *"'"*|*$'\n'*) echo "::error::$name must not contain quotes or newlines"; exit 1 ;; esac
+            if [ "$SMTP_ENABLED" = true ] && [ -z "$value" ]; then
+              echo "::error::Set $name in the GitHub environment 'dev' before enabling SMTP"
+              exit 1
+            fi
+          done
+          names="$names $smtp_names"
 
           umask 077
           : > dev.env
@@ -110,14 +138,64 @@ jobs:
             ServerAliveInterval 30
           EOF
 
+      - name: Check MinIO image on server
+        id: minio
+        run: |
+          set -euo pipefail
+          arch=$(ssh dev "docker version --format '{{.Server.Arch}}'")
+          case "$arch" in
+            amd64|arm64) ;;
+            *) echo "::error::Unsupported server architecture: $arch"; exit 1 ;;
+          esac
+          recipe=$(sha256sum deploy/minio/Dockerfile | cut -d ' ' -f 1)
+          image="cyberbackup-minio:$recipe-$arch"
+          printf 'arch=%s\nimage=%s\n' "$arch" "$image" >> "$GITHUB_OUTPUT"
+          printf "MINIO_IMAGE='%s'\n" "$image" >> dev.env
+          if ssh dev docker image inspect "$image" >/dev/null 2>&1; then
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up QEMU for ARM server
+        if: steps.minio.outputs.build == 'true' && steps.minio.outputs.arch == 'arm64'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        if: steps.minio.outputs.build == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build MinIO on runner
+        if: steps.minio.outputs.build == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: deploy/minio
+          platforms: linux/${{ steps.minio.outputs.arch }}
+          tags: ${{ steps.minio.outputs.image }}
+          load: true
+          cache-from: type=gha,scope=dev-minio-${{ steps.minio.outputs.arch }}
+          cache-to: type=gha,mode=max,scope=dev-minio-${{ steps.minio.outputs.arch }}
+
+      - name: Upload MinIO image
+        if: steps.minio.outputs.build == 'true'
+        env:
+          MINIO_IMAGE: ${{ steps.minio.outputs.image }}
+        run: |
+          set -euo pipefail
+          docker save "$MINIO_IMAGE" | gzip -1 | ssh dev docker load
+
       - name: Upload env file
         run: scp dev.env "dev:$APP_DIR/deploy/.env.dev.local.new"
 
       - name: Update and start stack
         run: |
-          ssh dev bash -s -- "$APP_DIR" "$GITHUB_REF" "$GITHUB_SHA" "$BACKEND_PORT" "$FRONTEND_PORT" <<'EOF'
+          ssh dev bash -s -- "$APP_DIR" "$GITHUB_REF" "$GITHUB_SHA" <<'EOF'
           set -euo pipefail
-          app_dir=$1 ref=$2 sha=$3 backend_port=$4 frontend_port=$5
+          app_dir=$1 ref=$2 sha=$3
           cd "$app_dir"
 
           git fetch --prune origin "+$ref:refs/remotes/origin/deploy-dev"
@@ -125,29 +203,18 @@ jobs:
           mv deploy/.env.dev.local.new deploy/.env.dev.local
           chmod 600 deploy/.env.dev.local
 
-          # A fixed project name keeps containers, networks and volumes apart from other stacks on this host.
-          compose() { docker compose -p cyberbackup-dev --env-file deploy/.env.dev.local -f deploy/docker-compose.dev.yml "$@"; }
-          compose up -d --build --remove-orphans
+          compose=(docker compose -p cyberbackup-dev --env-file deploy/.env.dev.local -f deploy/docker-compose.dev.yml)
+          # MinIO is already loaded; avoid downloading Go and compiling it on the server.
+          "${compose[@]}" build backend frontend
+          "${compose[@]}" up --no-build -d --wait --wait-timeout 600
           docker image prune -f >/dev/null
-
-          wait_for() {
-            for attempt in $(seq 1 120); do
-              if curl -fsS --max-time 5 "$2" >/dev/null 2>&1; then echo "$1 is up"; return 0; fi
-              sleep 5
-            done
-            echo "$1 did not respond at $2 within 10 minutes" >&2
-            return 1
-          }
-          # The first frontend start runs npm install inside the container and takes a few minutes.
-          wait_for backend "http://127.0.0.1:$backend_port/health"
-          wait_for frontend "http://127.0.0.1:$frontend_port/"
-          compose ps
+          "${compose[@]}" ps
           EOF
 
       - name: Smoke check from outside
         run: |
           for attempt in $(seq 1 12); do
-            if curl -fsS --max-time 5 "http://$DEV_HOST:$BACKEND_PORT/health" >/dev/null \
+            if curl -fsS --max-time 5 "http://$DEV_HOST:$BACKEND_PORT/health/ready" >/dev/null \
               && curl -fsS --max-time 5 "http://$DEV_HOST:$FRONTEND_PORT/" >/dev/null; then
               echo "Frontend: http://$DEV_HOST:$FRONTEND_PORT"
               echo "API:      http://$DEV_HOST:$BACKEND_PORT"
@@ -155,7 +222,7 @@ jobs:
             fi
             sleep 5
           done
-          echo "::error::Stack is up on the server but not reachable from outside. Forward TCP $BACKEND_PORT and $FRONTEND_PORT on the router to the server."
+          echo "::error::Stack is healthy on the server but not reachable from outside. Check the provider firewall for TCP $BACKEND_PORT and $FRONTEND_PORT."
           exit 1
 
       - name: Show logs on failure

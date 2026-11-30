@@ -35,6 +35,7 @@ export const loginRequest = async (
 ): Promise<LoginResponse> => {
     const response = await fetch(`${API_URL}/login`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
     });
@@ -44,12 +45,21 @@ export const loginRequest = async (
         try {
             const data = await response.json();
             errorMessage = data.message || errorMessage;
-        } catch { }
+        } catch { /* Используем сообщение по умолчанию. */ }
         throw new Error(errorMessage);
     }
 
     const data: LoginResponse = await response.json();
 
+    storeSession(data);
+
+    const userId = localStorage.getItem('user_id')!;
+    const fullName = await fetchFullName(userId, data.accessToken);
+    localStorage.setItem('user_name', fullName ?? email);
+    return data;
+};
+
+export function storeSession(data: LoginResponse) {
     const jwtPayload = parseJwt(data?.accessToken);
     if (!jwtPayload || typeof jwtPayload.sub !== 'string' || !jwtPayload.sub
         || !['student', 'teacher', 'admin', 'superadmin'].includes(jwtPayload.role)
@@ -67,10 +77,4 @@ export const loginRequest = async (
     localStorage.setItem('user_id', userId);
     localStorage.setItem('user_role', userRole);
     localStorage.setItem('must_change_password', data.mustChangePassword ? 'true' : 'false');
-
-    // Admin получает fullName через API, остальные видят email
-    const fullName = await fetchFullName(userId, data.accessToken);
-    localStorage.setItem('user_name', fullName ?? email);
-
-    return data;
-};
+}

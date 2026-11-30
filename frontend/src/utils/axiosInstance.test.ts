@@ -48,8 +48,11 @@ describe('session lifecycle', () => {
         vi.stubGlobal('window', new Proxy(originalWindow, {
             get(target, key) { return key === 'location' ? location : Reflect.get(target, key); },
         }));
-        server.use(http.get(`${API}/test-resource`, () => new HttpResponse(null, { status: 401 })));
-        await expect(axiosInstance.get('/test-resource')).rejects.toMatchObject({ response: { status: 401 } });
+        server.use(
+            http.get(`${API}/test-resource`, () => new HttpResponse(null, { status: 401 })),
+            http.post(`${API}/public/auth/refresh`, () => new HttpResponse(null, { status: 401 })),
+        );
+        await expect(axiosInstance.get('/test-resource')).rejects.toThrow('Сессия истекла');
         expect(location.href).toBe('/login');
         for (const key of ['token', 'expiresAt', 'user_role', 'user_name']) {
             expect(localStorage.getItem(key)).toBeNull();
@@ -69,4 +72,87 @@ describe('session lifecycle', () => {
         await expect(axiosInstance.get('/test-resource')).rejects.toThrow();
         expect(localStorage.getItem('token')).toBe(tokenFor());
     });
+});
+
+
+it('refreshes once for concurrent expired requests before sending them', async () => {
+    setSession();
+    localStorage.setItem('expiresAt', '2000-01-01');
+    let refreshes = 0;
+    const headers: (string | null)[] = [];
+    server.use(
+        http.post(`${API}/public/auth/refresh`, async ({ request }) => {
+            refreshes++;
+            expect(request.credentials).toBe('include');
+            await new Promise(resolve => setTimeout(resolve, 20));
+            return HttpResponse.json({ accessToken: tokenFor('teacher'), expiresAt: '2099-01-01' });
+        }),
+        http.get(`${API}/test-resource`, ({ request }) => {
+            headers.push(request.headers.get('Authorization'));
+            return HttpResponse.json({});
+        }),
+    );
+    await Promise.all([axiosInstance.get('/test-resource'), axiosInstance.get('/test-resource')]);
+    expect(refreshes).toBe(1);
+    expect(headers).toEqual([`Bearer ${tokenFor('teacher')}`, `Bearer ${tokenFor('teacher')}`]);
+    expect(localStorage.getItem('user_role')).toBe('teacher');
+});
+
+it('refreshes after a 401 and retries a POST with its original body', async () => {
+    setSession();
+    const bodies: unknown[] = [];
+    server.use(
+        http.post(`${API}/public/auth/refresh`, () => HttpResponse.json({
+            accessToken: tokenFor('teacher'), expiresAt: '2099-01-01', mustChangePassword: true,
+        })),
+        http.post(`${API}/test-resource`, async ({ request }) => {
+            bodies.push(await request.json());
+            return request.headers.get('Authorization') === `Bearer ${tokenFor()}`
+                ? new HttpResponse(null, { status: 401 }) : HttpResponse.json({ saved: true });
+        }),
+    );
+    await expect(axiosInstance.post('/test-resource', { value: 42 })).resolves.toMatchObject({ data: { saved: true } });
+    expect(bodies).toEqual([{ value: 42 }, { value: 42 }]);
+    expect(localStorage.getItem('must_change_password')).toBe('true');
+});
+
+it.each([500, 503, 'network'] as const)('preserves credentials if refresh fails temporarily: %s', async status => {
+    setSession();
+    localStorage.setItem('expiresAt', '2000-01-01');
+    server.use(http.post(`${API}/public/auth/refresh`, () => status === 'network'
+        ? HttpResponse.error() : new HttpResponse(null, { status })));
+    await expect(axiosInstance.get('/test-resource')).rejects.toThrow();
+    expect(localStorage.getItem('token')).toBe(tokenFor());
+});
+
+it('does not restore credentials when logout happens during refresh', async () => {
+    setSession();
+    localStorage.setItem('expiresAt', '2000-01-01');
+    server.use(http.post(`${API}/public/auth/refresh`, () => {
+        localStorage.clear();
+        return HttpResponse.json({ accessToken: tokenFor('teacher'), expiresAt: '2099-01-01' });
+    }));
+    await expect(axiosInstance.get('/test-resource')).rejects.toThrow('Сессия изменена');
+    expect(localStorage.getItem('token')).toBeNull();
+});
+
+it('stops after one retry when the refreshed token is also rejected', async () => {
+    setSession();
+    const location = { href: '/private' };
+    const originalWindow = window;
+    vi.stubGlobal('window', new Proxy(originalWindow, {
+        get(target, key) { return key === 'location' ? location : Reflect.get(target, key); },
+    }));
+    let refreshes = 0;
+    server.use(
+        http.post(`${API}/public/auth/refresh`, () => {
+            refreshes++;
+            return HttpResponse.json({ accessToken: tokenFor('teacher'), expiresAt: '2099-01-01' });
+        }),
+        http.get(`${API}/test-resource`, () => new HttpResponse(null, { status: 401 })),
+    );
+    await expect(axiosInstance.get('/test-resource')).rejects.toMatchObject({ response: { status: 401 } });
+    expect(refreshes).toBe(1);
+    expect(location.href).toBe('/login');
+    expect(localStorage.getItem('token')).toBeNull();
 });

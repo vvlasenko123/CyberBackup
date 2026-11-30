@@ -42,6 +42,7 @@ public static class JwtBearerServiceCollectionExtensions
         var signingKeyBytes = Encoding.UTF8.GetBytes(jwtOptions.SigningKey);
 
         options.MapInboundClaims = false;
+        options.IncludeErrorDetails = false;
 
         options.TokenValidationParameters = new TokenValidationParameters
         {
@@ -65,6 +66,10 @@ public static class JwtBearerServiceCollectionExtensions
         {
             OnMessageReceived = context =>
             {
+                // Явно переданный токен актуальнее cookie другой вкладки/аккаунта.
+                if (context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                    return Task.CompletedTask;
+
                 var accessToken = cookieManager.GetRequestCookie(
                     context.HttpContext,
                     AuthCookieNames.AccessToken);

@@ -51,9 +51,8 @@ public sealed class InfrastructureSmokeTests
 
         try
         {
-            await using var download = await reports.OpenReadAsync(file.StoragePath, cancellationToken);
             using var actual = new MemoryStream();
-            await download.CopyToAsync(actual, cancellationToken);
+            await reports.CopyToAsync(file.StoragePath, actual, 0, file.FileSizeBytes, cancellationToken);
             Assert.Equal(expected, actual.ToArray());
         }
         finally

@@ -1,4 +1,5 @@
 ﻿using Application.Abstractions.Services.Auth.Contracts;
+using Application.Abstractions.Services.Avatars.Contracts;
 using Application.Abstractions.Services.Calendar;
 using Application.Abstractions.Services.Calendar.Contracts;
 using Application.Abstractions.Services.Groups.Contracts;
@@ -6,6 +7,8 @@ using Application.Abstractions.Services.Laboratories.Contracts;
 using Application.Abstractions.Services.Posts.Contracts;
 using Application.Abstractions.Services.Questions.Contracts;
 using Domain.Repositories;
+using Infrastructure.Mail;
+using Application.Abstractions.Services.Mail;
 using Infrastructure.Auth.Options;
 using Infrastructure.Auth.Services;
 using Infrastructure.Database.Migrations.Contracts;
@@ -30,6 +33,8 @@ public static class InfrastructureStartUp
     public static void AddInfrastructure(this IServiceCollection services)
     {
         #region options
+        services.AddOptions<SmtpOptions>().BindConfigurationOptions();
+        services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddOptions<JwtOptions>().BindConfigurationOptions();
         services.AddOptions<RefreshTokenOptions>().BindConfigurationOptions();
         services.AddOptions<AuthTokenOptions>().BindConfigurationOptions();
@@ -54,12 +59,17 @@ public static class InfrastructureStartUp
         services.AddTransient<IDatabaseMigration, AddDeadlineToLaboratories_202605310001>();
         services.AddTransient<IDatabaseMigration, AddAttendanceLessons_202606100001>();
         services.AddTransient<IDatabaseMigration, AddQuestionAttachments_202610140001>();
+        services.AddTransient<IDatabaseMigration, AddAvatarToUsers_202610230001>();
+        services.AddTransient<IDatabaseMigration, AddContactsToUsers_202610230002>();
         services.AddTransient<IDatabaseMigration, AddLaboratoryGroups_202610310001>();
+        services.AddTransient<IDatabaseMigration, AddLaboratoryReadIndexes_202611140001>();
+        services.AddTransient<IDatabaseMigration, AddLoginAttempts_202611210001>();
         #endregion
 
         #region repositories
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<ILoginAttemptRepository, LoginAttemptRepository>();
         services.AddScoped<ICalendarEventRepository, CalendarEventRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<ILaboratoryRepository, LaboratoryRepository>();
@@ -68,6 +78,7 @@ public static class InfrastructureStartUp
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IQuestionRepository, QuestionRepository>();
         services.AddScoped<IQuestionAttachmentStorage, QuestionAttachmentStorage>();
+        services.AddScoped<IUserAvatarStorage, UserAvatarStorage>();
         #endregion
 
         #region auth
