@@ -43,10 +43,40 @@ jobs:
       - name: Build
         run: dotnet build backend/Apps/CyberBackup/CyberBackup.sln -c Release
 
-      - name: Tests
+      - name: Tests with coverage
         env:
           CYBERBACKUP_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Database=cyberbackup_tests;Username=postgres;Password=postgres
-        run: dotnet test backend/Apps/CyberBackup/CyberBackup.sln -c Release --no-build
+        run: >-
+          dotnet test backend/Apps/CyberBackup/CyberBackup.sln -c Release --no-build
+          --collect "XPlat Code Coverage" --results-directory artifacts/backend-test-results
+
+      - name: Summarize backend coverage
+        run: |
+          dotnet tool install dotnet-reportgenerator-globaltool --version 5.5.11 --tool-path "$RUNNER_TEMP/reportgenerator"
+          "$RUNNER_TEMP/reportgenerator/reportgenerator" \
+            "-reports:artifacts/backend-test-results/**/coverage.cobertura.xml" \
+            "-targetdir:artifacts/backend-coverage" \
+            "-reporttypes:Html;Cobertura" \
+            "-filefilters:-**/obj/**"
+          python3 >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          from xml.etree import ElementTree
+
+          coverage = ElementTree.parse("artifacts/backend-coverage/Cobertura.xml").getroot()
+          print("## Backend coverage (xUnit)\n")
+          print("| Metric | Coverage |\n| --- | ---: |")
+          for metric in ("lines", "branches"):
+              covered = int(coverage.attrib[f"{metric}-covered"])
+              total = int(coverage.attrib[f"{metric}-valid"])
+              percentage = f"{covered / total:.1%}" if total else "n/a"
+              print(f"| {metric} | {percentage} ({covered}/{total}) |")
+          PY
+
+      - name: Upload backend coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: artifacts/backend-coverage/
+          if-no-files-found: error
 
       - name: Logging checks
         run: dotnet run --project backend/Tests/Infrastructure.Logging.Checks -c Release
@@ -76,8 +106,29 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Tests
-        run: npm test
+      - name: Tests with coverage
+        run: npm run test:coverage
+
+      - name: Summarize frontend coverage
+        run: |
+          node --input-type=module >> "$GITHUB_STEP_SUMMARY" <<'NODE'
+          import { readFileSync } from 'node:fs';
+
+          const { total } = JSON.parse(readFileSync('coverage/coverage-summary.json', 'utf8'));
+          console.log('## Frontend coverage (Vitest)\n');
+          console.log('| Metric | Coverage |\n| --- | ---: |');
+          for (const metric of ['lines', 'branches', 'functions', 'statements']) {
+            const { pct, covered, total: count } = total[metric];
+            console.log(`| ${metric} | ${pct}% (${covered}/${count}) |`);
+          }
+          NODE
+
+      - name: Upload frontend coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: frontend/coverage/
+          if-no-files-found: error
 
       - name: Test types
         run: npm run test:typecheck
