@@ -11,6 +11,7 @@ using Application.Abstractions.Services.Laboratories.Contracts;
 using Application.Abstractions.Services.Posts.Contracts;
 using Application.DTO.Laboratories;
 using Domain.Laboratories.Enums;
+using Dapper;
 using Infrastructure;
 using Infrastructure.Database.Connection.Contracts;
 using Infrastructure.Database.Connection.Partial;
@@ -31,6 +32,7 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
     private const string TeacherRoute = "/public/api/v1/teacher/laboratories";
     private const string StudentRoute = "/public/api/v1/laboratories";
     private const string CorrectFlag = "FLAG{laboratory-test}";
+    private const int ReportSizeLimit = 10 * 1024 * 1024;
 
     private readonly Guid _teacher = Guid.NewGuid();
     private readonly Guid _student = Guid.NewGuid();
@@ -168,8 +170,12 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
         var cases = new[]
         {
             (request with { Title = " " }, HttpStatusCode.BadRequest, ErrorCodes.LaboratoryTitleRequired),
+            (request with { Title = new string('t', 256) }, HttpStatusCode.BadRequest, ErrorCodes.LaboratoryTitleTooLong),
+            (request with { MaxPoints = 0 }, HttpStatusCode.BadRequest, ErrorCodes.LaboratoryMaxPointsInvalid),
             (request with { ExpectedFlag = null }, HttpStatusCode.BadRequest, ErrorCodes.LaboratoryExpectedFlagRequired),
             (request with { Hints = [hint, hint] }, HttpStatusCode.BadRequest, ErrorCodes.LaboratoryHintOrderDuplicate),
+            (request with { Hints = [hint with { OrderNumber = 0 }] }, HttpStatusCode.BadRequest, ErrorCodes.LaboratoryHintOrderInvalid),
+            (request with { Hints = [hint with { PenaltyPoints = -1 }] }, HttpStatusCode.BadRequest, ErrorCodes.LaboratoryHintPenaltyInvalid),
             (request with { GroupIds = [_otherGroup] }, HttpStatusCode.Forbidden, ErrorCodes.LaboratoryGroupsForbidden)
         };
 
@@ -181,6 +187,47 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
 
         using var forbidden = await SendAsync(HttpMethod.Post, TeacherRoute, _student, "student", JsonContent.Create(request));
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+
+        using var listResponse = await SendAsync(HttpMethod.Get, TeacherRoute, _teacher, "teacher");
+        var list = await ReadOkAsync<PagedResultDto<TeacherLaboratoryListItemDto>>(listResponse);
+        Assert.Empty(list.Items);
+    }
+
+    [PostgresFact]
+    public async Task Assigning_a_public_laboratory_to_a_group_revokes_outsider_access_without_losing_member_progress()
+    {
+        var id = await CreateLaboratoryAsync(NewLaboratory() with { GroupIds = [] });
+        using var outsiderBefore = await SendAsync(HttpMethod.Get, $"{StudentRoute}/{id}", _otherStudent, "student");
+        await ReadOkAsync<GetLaboratoryDetailsResponse>(outsiderBefore);
+
+        using var submittedResponse = await SubmitFlagAsync(id, CorrectFlag);
+        Assert.True((await ReadOkAsync<SubmitLaboratoryFlagResponse>(submittedResponse)).IsCorrect);
+
+        var update = new UpdateLaboratoryRequest
+        {
+            Title = "Assigned laboratory",
+            Description = "Laboratory instructions",
+            Block = "Tests",
+            Difficulty = LaboratoryDifficulty.Easy,
+            MaxPoints = 10,
+            IsPublished = true,
+            HasFlag = true,
+            GroupIds = [_group]
+        };
+        using var updated = await SendAsync(HttpMethod.Put, $"{TeacherRoute}/{id}", _teacher, "teacher",
+            JsonContent.Create(update));
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+
+        using var outsiderAfter = await SendAsync(HttpMethod.Get, $"{StudentRoute}/{id}", _otherStudent, "student");
+        await AssertErrorAsync(outsiderAfter, HttpStatusCode.NotFound, ErrorCodes.LaboratoryNotFound);
+        var memberDetails = await GetStudentDetailsAsync(id);
+        Assert.Equal(update.Title, memberDetails.Title);
+        Assert.True(memberDetails.FlagAlreadySubmitted);
+        Assert.Equal(10, memberDetails.EarnedPoints);
+
+        using var classmateResponse = await SendAsync(HttpMethod.Post, $"{StudentRoute}/{id}/flag", _classmate, "student",
+            JsonContent.Create(new SubmitLaboratoryFlagRequest { Flag = CorrectFlag }));
+        Assert.True((await ReadOkAsync<SubmitLaboratoryFlagResponse>(classmateResponse)).IsCorrect);
     }
 
     [PostgresFact]
@@ -222,6 +269,28 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task Invalid_report_files_are_rejected_without_storage_or_report_metadata()
+    {
+        var id = await CreateLaboratoryAsync(NewLaboratory());
+        var cases = new[]
+        {
+            (0, "report.pdf", "application/pdf", HttpStatusCode.BadRequest, ErrorCodes.LaboratoryReportFileRequired),
+            (ReportSizeLimit + 1, "report.pdf", "application/pdf", HttpStatusCode.RequestEntityTooLarge, ErrorCodes.LaboratoryReportFileTooLarge),
+            (1, "report.txt", "application/pdf", HttpStatusCode.BadRequest, ErrorCodes.LaboratoryReportInvalidFileType),
+            (1, "report.pdf", "text/plain", HttpStatusCode.BadRequest, ErrorCodes.LaboratoryReportInvalidFileType)
+        };
+        foreach (var (size, name, mimeType, status, code) in cases)
+        {
+            using var response = await UploadReportAsync(id, new byte[size], name, mimeType);
+            await AssertErrorAsync(response, status, code);
+        }
+
+        _storage.VerifyNoOtherCalls();
+        using var report = await SendAsync(HttpMethod.Get, $"{StudentRoute}/{id}/reports/my", _student, "student");
+        await AssertErrorAsync(report, HttpStatusCode.NotFound, ErrorCodes.LaboratoryReportNotFound);
+    }
+
+    [PostgresFact]
     public async Task Opening_hint_reveals_text_and_charges_penalty_only_once()
     {
         var request = NewLaboratory();
@@ -247,6 +316,42 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
         var savedHint = Assert.Single((await GetStudentDetailsAsync(id)).Hints);
         Assert.True(savedHint.IsOpened);
         Assert.Equal(request.Hints.Single().Text, savedHint.Text);
+    }
+
+    [PostgresFact]
+    public async Task A_hint_from_a_different_laboratory_cannot_be_opened_against_this_laboratory()
+    {
+        var firstId = await CreateLaboratoryAsync(NewLaboratory());
+        var secondId = await CreateLaboratoryAsync(NewLaboratory());
+        var secondHint = Assert.Single((await GetStudentDetailsAsync(secondId)).Hints);
+
+        using var mismatched = await SendAsync(HttpMethod.Post, $"{StudentRoute}/{firstId}/hints/{secondHint.Id}/open",
+            _student, "student");
+        await AssertErrorAsync(mismatched, HttpStatusCode.NotFound, ErrorCodes.LaboratoryHintNotFound);
+        Assert.False(Assert.Single((await GetStudentDetailsAsync(firstId)).Hints).IsOpened);
+        Assert.False(Assert.Single((await GetStudentDetailsAsync(secondId)).Hints).IsOpened);
+    }
+
+    [PostgresFact]
+    public async Task Concurrent_requests_open_the_same_hint_with_one_penalty()
+    {
+        var id = await CreateLaboratoryAsync(NewLaboratory());
+        var hint = Assert.Single((await GetStudentDetailsAsync(id)).Hints);
+
+        async Task<OpenLaboratoryHintResponse> OpenHint()
+        {
+            using var response = await SendAsync(HttpMethod.Post, $"{StudentRoute}/{id}/hints/{hint.Id}/open",
+                _student, "student");
+            return await ReadOkAsync<OpenLaboratoryHintResponse>(response);
+        }
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => OpenHint()));
+        Assert.All(results, result =>
+        {
+            Assert.Equal(3, result.TotalPenaltyPoints);
+            Assert.Equal(7, result.AvailablePoints);
+        });
+        Assert.True(Assert.Single((await GetStudentDetailsAsync(id)).Hints).IsOpened);
     }
 
     [PostgresFact]
@@ -336,6 +441,40 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
         await AssertErrorAsync(disabledFlag, HttpStatusCode.Conflict, ErrorCodes.LaboratoryFlagDisabled);
     }
 
+    [PostgresFact]
+    public async Task Flag_at_length_limit_is_accepted_and_attempts_store_only_hash_and_mask()
+    {
+        var expectedFlag = "AB" + new string('x', 494) + "YZ";
+        var id = await CreateLaboratoryAsync(NewLaboratory() with { ExpectedFlag = expectedFlag });
+        var submittedFlag = $" {expectedFlag} ";
+        Assert.Equal(500, submittedFlag.Length);
+
+        using var correctResponse = await SubmitFlagAsync(id, submittedFlag);
+        Assert.True((await ReadOkAsync<SubmitLaboratoryFlagResponse>(correctResponse)).IsCorrect);
+        using var wrongResponse = await SubmitFlagAsync(id, expectedFlag.ToLowerInvariant());
+        Assert.False((await ReadOkAsync<SubmitLaboratoryFlagResponse>(wrongResponse)).IsCorrect);
+        using var invalidResponse = await SubmitFlagAsync(id, submittedFlag + " ");
+        await AssertErrorAsync(invalidResponse, HttpStatusCode.BadRequest, ErrorCodes.LaboratoryFlagTooLong);
+
+        var details = await GetStudentDetailsAsync(id);
+        Assert.True(details.FlagAlreadySubmitted);
+        Assert.Equal(10, details.EarnedPoints);
+
+        var attempts = (await _admin!.QueryAsync<(string Hash, string Mask, bool IsCorrect)>($"""
+            SELECT submitted_flag_hash, submitted_flag_masked, is_correct
+            FROM {_schema}.laboratory_flag_attempts
+            WHERE laboratory_work_id = @Id AND student_id = @Student
+            """, new { Id = id, Student = _student })).ToArray();
+        Assert.Equal(2, attempts.Length);
+        var accepted = Assert.Single(attempts, attempt => attempt.IsCorrect);
+        var rejected = Assert.Single(attempts, attempt => !attempt.IsCorrect);
+        Assert.Equal("AB***YZ", accepted.Mask);
+        Assert.Equal("ab***yz", rejected.Mask);
+        Assert.Matches("^[a-f0-9]{64}$", accepted.Hash);
+        Assert.Matches("^[a-f0-9]{64}$", rejected.Hash);
+        Assert.NotEqual(accepted.Hash, rejected.Hash);
+    }
+
     private CreateLaboratoryRequest NewLaboratory() => new()
     {
         Title = "Test laboratory",
@@ -368,12 +507,15 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
         SendAsync(HttpMethod.Post, $"{StudentRoute}/{id}/flag", _student, "student",
             JsonContent.Create(new SubmitLaboratoryFlagRequest { Flag = flag }));
 
-    private Task<HttpResponseMessage> UploadReportAsync(Guid id)
+    private Task<HttpResponseMessage> UploadReportAsync(Guid id) =>
+        UploadReportAsync(id, Encoding.UTF8.GetBytes("%PDF-1.4\nTest report"), "report.pdf", "application/pdf");
+
+    private Task<HttpResponseMessage> UploadReportAsync(Guid id, byte[] bytes, string fileName, string contentType)
     {
         var form = new MultipartFormDataContent();
-        var file = new ByteArrayContent(Encoding.UTF8.GetBytes("%PDF-1.4\nTest report"));
-        file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
-        form.Add(file, "file", "report.pdf");
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        form.Add(file, "file", fileName);
         return SendAsync(HttpMethod.Post, $"{StudentRoute}/{id}/reports", _student, "student", form);
     }
 
