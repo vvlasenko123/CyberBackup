@@ -22,6 +22,7 @@ using Infrastructure.Auth.Options;
 using Infrastructure.Auth.Services;
 using Infrastructure.Core.Controllers;
 using Infrastructure.Repositories;
+using Infrastucture.S3;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
@@ -302,7 +303,7 @@ public sealed class FilePreviewTests : IDisposable
         const int length = 64 * 1024;
         _fileSizeBytes = 10 * 1024 * 1024;
         using var handler = new MinioTestHandler(new byte[_fileSizeBytes]);
-        using var transport = new HttpClient(handler);
+        using var transport = new HttpClient(new MinioMetadataResponseHandler(handler));
         var storage = handler.CreateStorage(transport);
         var reports = new LaboratoryReportFileStorage(storage);
         var attachments = new QuestionAttachmentStorage(storage);
@@ -392,7 +393,7 @@ public sealed class FilePreviewTests : IDisposable
     public async Task Cancelled_transfer_does_not_request_object_from_minio()
     {
         using var handler = new MinioTestHandler(FileBytes);
-        using var transport = new HttpClient(handler);
+        using var transport = new HttpClient(new MinioMetadataResponseHandler(handler));
         var storage = handler.CreateStorage(transport);
         using var destination = new MemoryStream();
         using var cancellation = new CancellationTokenSource();

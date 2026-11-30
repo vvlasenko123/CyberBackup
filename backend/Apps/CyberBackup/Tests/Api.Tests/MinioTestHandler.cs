@@ -35,6 +35,8 @@ internal sealed class MinioTestHandler(byte[] content) : HttpMessageHandler
         {
             response.Content = new ByteArrayContent([]);
             response.Content.Headers.ContentLength = content.Length;
+            if (request.Headers.Range is not null)
+                response.StatusCode = HttpStatusCode.PartialContent;
         }
         else
         {

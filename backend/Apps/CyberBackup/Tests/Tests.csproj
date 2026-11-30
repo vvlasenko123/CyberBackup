@@ -7,7 +7,7 @@
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <RootNamespace>Tests</RootNamespace>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Api.Tests/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Api.Tests/**;Integration.Tests/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
