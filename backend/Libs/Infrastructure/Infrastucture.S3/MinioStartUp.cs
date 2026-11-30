@@ -26,7 +26,9 @@ public static class MinioStartUp
 
             var client = new MinioClient()
                 .WithEndpoint(options.Endpoint)
-                .WithCredentials(options.AccessKey, options.SecretKey);
+                .WithCredentials(options.AccessKey, options.SecretKey)
+                .WithHttpClient(new HttpClient(new MinioMetadataResponseHandler(new HttpClientHandler())),
+                    disposeHttpClient: true);
 
             if (options.UseSsl)
             {

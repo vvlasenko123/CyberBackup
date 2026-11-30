@@ -54,6 +54,10 @@ public sealed class InfrastructureSmokeTests
             using var actual = new MemoryStream();
             await reports.CopyToAsync(file.StoragePath, actual, 0, file.FileSizeBytes, cancellationToken);
             Assert.Equal(expected, actual.ToArray());
+
+            using var partial = new MemoryStream();
+            await reports.CopyToAsync(file.StoragePath, partial, 5, 12, cancellationToken);
+            Assert.Equal(expected[5..17], partial.ToArray());
         }
         finally
         {
