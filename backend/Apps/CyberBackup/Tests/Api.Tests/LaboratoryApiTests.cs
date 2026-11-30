@@ -34,6 +34,7 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
 
     private readonly Guid _teacher = Guid.NewGuid();
     private readonly Guid _student = Guid.NewGuid();
+    private readonly Guid _classmate = Guid.NewGuid();
     private readonly Guid _otherStudent = Guid.NewGuid();
     private readonly Guid _group = Guid.NewGuid();
     private readonly Guid _otherGroup = Guid.NewGuid();
@@ -75,17 +76,19 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
                                    must_change_password, created_at, updated_at)
                 VALUES (@Teacher, 'teacher@example.com', 'unused', 'Teacher', 1, true, false, now(), now()),
                        (@Student, 'student@example.com', 'unused', 'Student', 0, true, false, now(), now()),
+                       (@Classmate, 'classmate@example.com', 'unused', 'Classmate', 0, true, false, now(), now()),
                        (@OtherStudent, 'other@example.com', 'unused', 'Other student', 0, true, false, now(), now());
                 INSERT INTO groups (id, name, created_at)
                 VALUES (@AssignedGroup, 'Assigned', now()), (@OtherGroup, 'Other', now());
                 INSERT INTO teacher_groups (teacher_id, group_id, added_at_utc)
                 VALUES (@Teacher, @AssignedGroup, now());
                 INSERT INTO user_groups (user_id, group_id)
-                VALUES (@Student, @AssignedGroup), (@OtherStudent, @OtherGroup);
+                VALUES (@Student, @AssignedGroup), (@Classmate, @AssignedGroup), (@OtherStudent, @OtherGroup);
                 """, new
                 {
                     Teacher = _teacher,
                     Student = _student,
+                    Classmate = _classmate,
                     OtherStudent = _otherStudent,
                     AssignedGroup = _group,
                     OtherGroup = _otherGroup
@@ -139,6 +142,22 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
         using var outsiderHint = await SendAsync(HttpMethod.Post, $"{StudentRoute}/{id}/hints/{hint.Id}/open",
             _otherStudent, "student");
         await AssertErrorAsync(outsiderHint, HttpStatusCode.NotFound, ErrorCodes.LaboratoryNotFound);
+        using var outsiderFlag = await SendAsync(HttpMethod.Post, $"{StudentRoute}/{id}/flag", _otherStudent, "student",
+            JsonContent.Create(new SubmitLaboratoryFlagRequest { Flag = CorrectFlag }));
+        await AssertErrorAsync(outsiderFlag, HttpStatusCode.NotFound, ErrorCodes.LaboratoryNotFound);
+    }
+
+    [PostgresFact]
+    public async Task Draft_is_visible_to_its_teacher_before_students_can_access_it()
+    {
+        var id = await CreateLaboratoryAsync(NewLaboratory() with { IsPublished = false });
+
+        using var teacherResponse = await SendAsync(HttpMethod.Get, $"{TeacherRoute}/{id}", _teacher, "teacher");
+        var draft = await ReadOkAsync<GetTeacherLaboratoryDetailsResponse>(teacherResponse);
+        Assert.False(draft.IsPublished);
+
+        using var studentResponse = await SendAsync(HttpMethod.Get, $"{StudentRoute}/{id}", _student, "student");
+        await AssertErrorAsync(studentResponse, HttpStatusCode.NotFound, ErrorCodes.LaboratoryNotFound);
     }
 
     [PostgresFact]
@@ -178,6 +197,8 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
         await AssertErrorAsync(expired, HttpStatusCode.Conflict, ErrorCodes.LaboratoryReportDeadlineExpired);
         _storage.Verify(storage => storage.SaveAsync(It.IsAny<UploadLaboratoryReportFileDto>(), It.IsAny<CancellationToken>()),
             Times.Never);
+        using var expiredReport = await SendAsync(HttpMethod.Get, $"{StudentRoute}/{past}/reports/my", _student, "student");
+        await AssertErrorAsync(expiredReport, HttpStatusCode.NotFound, ErrorCodes.LaboratoryReportNotFound);
 
         foreach (var id in new[] { future, noDeadline })
         {
@@ -186,6 +207,14 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
             Assert.Equal(1, report.VersionNumber);
             Assert.Equal(LaboratoryReportStatus.Submitted, report.Status);
             Assert.Equal("report.pdf", report.FileName);
+
+            using var savedResponse = await SendAsync(HttpMethod.Get, $"{StudentRoute}/{id}/reports/my", _student, "student");
+            var saved = await ReadOkAsync<GetMyLaboratoryReportResponse>(savedResponse);
+            var version = Assert.Single(saved.Versions);
+            Assert.Equal(report.ReportId, saved.ReportId);
+            Assert.Equal(report.VersionId, version.VersionId);
+            Assert.Equal(report.VersionNumber, version.VersionNumber);
+            Assert.Equal(report.FileName, version.OriginalFileName);
         }
 
         _storage.Verify(storage => storage.SaveAsync(It.IsAny<UploadLaboratoryReportFileDto>(), It.IsAny<CancellationToken>()),
@@ -218,6 +247,48 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
         var savedHint = Assert.Single((await GetStudentDetailsAsync(id)).Hints);
         Assert.True(savedHint.IsOpened);
         Assert.Equal(request.Hints.Single().Text, savedHint.Text);
+    }
+
+    [PostgresFact]
+    public async Task Stacked_hint_penalties_stop_at_zero_points_and_do_not_affect_classmates()
+    {
+        var id = await CreateLaboratoryAsync(NewLaboratory() with
+        {
+            Hints =
+            [
+                new LaboratoryHintInputDto { OrderNumber = 1, Text = "First hint", PenaltyPoints = 6 },
+                new LaboratoryHintInputDto { OrderNumber = 2, Text = "Second hint", PenaltyPoints = 7 }
+            ]
+        });
+        var hints = (await GetStudentDetailsAsync(id)).Hints.ToArray();
+        Assert.Equal(new[] { 1, 2 }, hints.Select(hint => hint.OrderNumber));
+
+        using var firstResponse = await SendAsync(HttpMethod.Post, $"{StudentRoute}/{id}/hints/{hints[0].Id}/open",
+            _student, "student");
+        var first = await ReadOkAsync<OpenLaboratoryHintResponse>(firstResponse);
+        Assert.Equal(6, first.TotalPenaltyPoints);
+        Assert.Equal(4, first.AvailablePoints);
+
+        using var secondResponse = await SendAsync(HttpMethod.Post, $"{StudentRoute}/{id}/hints/{hints[1].Id}/open",
+            _student, "student");
+        var second = await ReadOkAsync<OpenLaboratoryHintResponse>(secondResponse);
+        Assert.Equal(13, second.TotalPenaltyPoints);
+        Assert.Equal(0, second.AvailablePoints);
+
+        using var acceptedResponse = await SubmitFlagAsync(id, CorrectFlag);
+        var accepted = await ReadOkAsync<SubmitLaboratoryFlagResponse>(acceptedResponse);
+        Assert.True(accepted.IsCorrect);
+        Assert.Equal(0, accepted.EarnedPoints);
+
+        using var classmateResponse = await SendAsync(HttpMethod.Get, $"{StudentRoute}/{id}", _classmate, "student");
+        var classmate = await ReadOkAsync<GetLaboratoryDetailsResponse>(classmateResponse);
+        Assert.False(classmate.FlagAlreadySubmitted);
+        Assert.Equal(2, classmate.Hints.Count);
+        Assert.All(classmate.Hints, hint =>
+        {
+            Assert.False(hint.IsOpened);
+            Assert.Null(hint.Text);
+        });
     }
 
     [PostgresFact]
