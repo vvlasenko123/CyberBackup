@@ -14,7 +14,7 @@ public interface IUserProfileService
     Task<UserModel> GetAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Полностью заменить контакты пользователя и вернуть обновлённый профиль
+    /// Полностью заменить контакты и текст «О себе» пользователя и вернуть обновлённый профиль
     /// </summary>
     Task<UserModel> UpdateContactsAsync(Guid userId, UpdateContactsDto request, CancellationToken cancellationToken);
 }

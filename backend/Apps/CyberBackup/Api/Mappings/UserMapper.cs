@@ -42,7 +42,8 @@ public sealed class UserMapper : Profile
             .ForMember(x => x.AvatarUpdatedAt, y => y.MapFrom(z => z.AvatarUpdatedAt))
             .ForMember(x => x.Phone, y => y.MapFrom(z => z.Phone == null ? null : z.Phone.Value.Value))
             .ForMember(x => x.Telegram, y => y.MapFrom(z => z.Telegram))
-            .ForMember(x => x.Vk, y => y.MapFrom(z => z.Vk));
+            .ForMember(x => x.Vk, y => y.MapFrom(z => z.Vk))
+            .ForMember(x => x.About, y => y.MapFrom(z => z.About));
         
         CreateMap<ChangePasswordRequest, ChangePasswordDto>()
             .ForMember(x => x.CurrentPassword, y => y.MapFrom(z => z.CurrentPassword))

@@ -45,7 +45,8 @@ public sealed class UserProfileController : PublicController
     }
 
     /// <summary>
-    /// Заменить свои контакты (телефон, Telegram, VK)
+    /// Заменить свои контакты (телефон, Telegram, VK) и текст «О себе». Это полная замена:
+    /// не переданное поле очищается
     /// </summary>
     [HttpPut]
     public async Task<IActionResult> UpdateMe(UpdateProfileRequest request, CancellationToken token)
@@ -55,7 +56,8 @@ public sealed class UserProfileController : PublicController
         {
             Phone = request.Phone,
             Telegram = request.Telegram,
-            Vk = request.Vk
+            Vk = request.Vk,
+            About = request.About
         };
 
         var user = await _profileService.UpdateContactsAsync(currentUser.UserId, dto, token);

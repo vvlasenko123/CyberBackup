@@ -79,4 +79,9 @@ internal sealed class UserDbModel
     /// Короткое имя или идентификатор страницы VK.
     /// </summary>
     public string? Vk { get; init; }
+
+    /// <summary>
+    /// Текст «О себе».
+    /// </summary>
+    public string? About { get; init; }
 }

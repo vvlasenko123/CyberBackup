@@ -1,7 +1,7 @@
 namespace Application.DTO.UserProfiles;
 
 /// <summary>
-/// Контакты пользователя. null или пустая строка очищают значение
+/// Контакты и текст «О себе». null или пустая строка очищают значение
 /// </summary>
 public sealed record UpdateContactsDto
 {
@@ -10,4 +10,6 @@ public sealed record UpdateContactsDto
     public string? Telegram { get; init; }
 
     public string? Vk { get; init; }
+
+    public string? About { get; init; }
 }
