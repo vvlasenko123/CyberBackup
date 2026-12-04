@@ -1,6 +1,7 @@
 using Infrastructure.Exceptions;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.Calendar.Contracts;
+using Application.Abstractions.Services.Files;
 using Application.Abstractions.Services.Groups.Contracts;
 using Application.Abstractions.Services.Laboratories.Contracts;
 using Application.Abstractions.Services.Posts.Contracts;
@@ -14,6 +15,7 @@ using Domain.Laboratories.Enums;
 using Domain.Posts.Enums;
 using Domain.Repositories;
 using Domain.User.Enums;
+using Application.Observability;
 
 namespace Application.Abstractions.Services.Laboratories;
 
@@ -22,26 +24,24 @@ public sealed class LaboratoryService : ILaboratoryService
 {
     private const long MaxReportFileSizeBytes = 10 * 1024 * 1024;
 
+    // Отчёт — только PDF и DOCX (как в подсказке на экране сдачи); тип проверяется по содержимому
     private static readonly HashSet<string> AllowedReportExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".pdf",
         ".docx"
     };
 
-    private static readonly HashSet<string> AllowedReportContentTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "application/pdf",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    };
-
     private readonly IGroupRepository _groups;
     private readonly ILaboratoryRepository _repository;
     private readonly ILaboratoryReportFileStorage _fileStorage;
     private readonly ILaboratoryFlagHashService _flagHashService;
+    private readonly ILaboratoryFlagVerifier _flagVerifier;
+    private readonly IFlagAttemptLimiter _flagAttemptLimiter;
     private readonly IJwtService _jwtService;
     private readonly INotificationPushService _notificationPush;
     private readonly INotificationRepository _notificationRepository;
     private readonly IPostRepository _postRepository;
+    private readonly IPersonalFlagService _personalFlags;
 
     public LaboratoryService(
         ILaboratoryRepository repository,
@@ -51,8 +51,14 @@ public sealed class LaboratoryService : ILaboratoryService
         INotificationPushService notificationPush,
         INotificationRepository notificationRepository,
         IPostRepository postRepository,
-        IGroupRepository groups)
+        IGroupRepository groups,
+        ILaboratoryFlagVerifier flagVerifier,
+        IFlagAttemptLimiter flagAttemptLimiter,
+        IPersonalFlagService personalFlags)
     {
+        _personalFlags = personalFlags;
+        _flagVerifier = flagVerifier;
+        _flagAttemptLimiter = flagAttemptLimiter;
         _groups = groups;
         _repository = repository;
         _fileStorage = fileStorage;
@@ -97,6 +103,25 @@ public sealed class LaboratoryService : ILaboratoryService
         }
 
         var result = laboratory;
+
+        if (laboratory.HasFlag)
+        {
+            // Экран восстанавливает счётчик и блокировку с сервера — после перезагрузки и на другом устройстве
+            var window = _flagAttemptLimiter.CurrentWindow();
+            var history = await _repository.GetFlagAttemptHistoryAsync(
+                currentUser.UserId,
+                laboratoryId,
+                window,
+                cancellationToken);
+
+            result = laboratory with { FlagAttempts = _flagAttemptLimiter.Evaluate(history, window.NowUtc) };
+
+            // Ключ стенда видит только сам студент; он детерминирован и в БД не хранится
+            if (laboratory.FlagMode == LaboratoryFlagMode.Personal && _personalFlags.IsAvailable)
+            {
+                result = result with { StandKey = _personalFlags.StandKey(laboratoryId, currentUser.UserId) };
+            }
+        }
 
         return result;
     }
@@ -160,17 +185,59 @@ public sealed class LaboratoryService : ILaboratoryService
             throw new LaboratoryException(ErrorCodes.LaboratoryFlagDisabled, "Для лабораторной работы не включена сдача флага");
         }
 
-        var expectedHash = await GetExpectedFlagHashAsync(laboratoryId, cancellationToken);
-        var isCorrect = !string.IsNullOrWhiteSpace(expectedHash)
-                        && _flagHashService.VerifyFlag(request.Flag, expectedHash);
-
-        var result = await _repository.SubmitFlagAttemptAsync(
-            currentUser.UserId,
-            laboratoryId,
+        var verification = await _flagVerifier.VerifyAsync(
+            new FlagVerificationRequest(currentUser.UserId, laboratoryId, request.Flag) { Mode = details.FlagMode },
+            cancellationToken);
+        var isCorrect = verification.IsCorrect;
+        var foreignFlagOwnerId = isCorrect ? null : verification.ForeignFlagOwnerId;
+        var window = _flagAttemptLimiter.CurrentWindow();
+        var attempt = new FlagAttemptRecord(
             _flagHashService.HashFlag(request.Flag),
             _flagHashService.MaskFlag(request.Flag),
             isCorrect,
+            foreignFlagOwnerId);
+
+        // Проверка лимита и запись попытки — один запрос под блокировкой пары «студент — работа»
+        var recorded = await _repository.SubmitFlagAttemptAsync(
+            currentUser.UserId,
+            laboratoryId,
+            attempt,
+            window,
             cancellationToken);
+
+        if (!recorded.Recorded)
+        {
+            CyberMetrics.FlagSubmitted(CyberMetrics.FlagResults.RateLimited);
+            throw new FlagAttemptsExceededException(
+                _flagAttemptLimiter.Evaluate(recorded.HistoryBefore, window.NowUtc));
+        }
+
+        if (foreignFlagOwnerId is { } ownerId)
+        {
+            await NotifyForeignFlagAsync(laboratoryId, currentUser.UserId, ownerId, cancellationToken);
+        }
+
+        CyberMetrics.FlagSubmitted(isCorrect ? CyberMetrics.FlagResults.Correct
+            : foreignFlagOwnerId is null ? CyberMetrics.FlagResults.Incorrect : CyberMetrics.FlagResults.Foreign);
+
+        // Для студента чужой флаг — обычная неверная попытка: ответ не раскрывает, что флаг чей-то
+        var historyAfter = isCorrect
+            ? recorded.HistoryBefore with { IsSolved = true }
+            : recorded.HistoryBefore.WithFailedAttempt(window.NowUtc);
+        var limit = _flagAttemptLimiter.Evaluate(historyAfter, window.NowUtc);
+
+        var result = new SubmitLaboratoryFlagResponse
+        {
+            IsCorrect = isCorrect,
+            Message = isCorrect ? "Флаг принят" : "Флаг неверный",
+            EarnedPoints = isCorrect ? recorded.EarnedPoints : 0,
+            Status = isCorrect
+                ? nameof(LaboratoryReportStatus.Accepted)
+                : nameof(StudentLaboratoryStatus.InProgress),
+            RemainingAttempts = limit.RemainingAttempts,
+            RetryAfterSeconds = limit.RetryAfterSeconds,
+            UnlockAtUtc = limit.UnlockAtUtc
+        };
 
         return result;
     }
@@ -195,15 +262,37 @@ public sealed class LaboratoryService : ILaboratoryService
 
         await using var content = file.Content;
 
-        ValidateReportFile(file);
+        // Состояние отчёта и файл проверяются до записи в хранилище; транзакция в репозитории повторяет проверку под блокировкой
+        EnsureReportUploadAllowed(labDetails);
+        UploadLaboratoryReportFileDto safeFile;
+        try
+        {
+            safeFile = await ValidateReportFileAsync(file, cancellationToken);
+        }
+        catch (LaboratoryException)
+        {
+            CyberMetrics.ReportUploaded(accepted: false);
+            throw;
+        }
 
-        var savedFile = await _fileStorage.SaveAsync(file, cancellationToken);
+        var savedFile = await _fileStorage.SaveAsync(safeFile, cancellationToken);
 
-        var result = await _repository.UploadReportAsync(
-            currentUser.UserId,
-            laboratoryId,
-            savedFile,
-            cancellationToken);
+        UploadLaboratoryReportResponse result;
+        try
+        {
+            result = await _repository.UploadReportAsync(
+                currentUser.UserId,
+                laboratoryId,
+                savedFile,
+                cancellationToken);
+        }
+        catch
+        {
+            await DeleteUncommittedReportFileAsync(savedFile.StoragePath);
+            throw;
+        }
+
+        CyberMetrics.ReportUploaded(accepted: true);
 
         var labTitle = await _repository.GetLaboratoryTitleAsync(laboratoryId, cancellationToken);
         var teacherIds = await _repository.GetTeacherIdsForStudentAsync(currentUser.UserId, cancellationToken);
@@ -340,11 +429,17 @@ public sealed class LaboratoryService : ILaboratoryService
         var currentUser = GetCurrentUser();
 
         await ValidateGroupsAsync(request.GroupIds, cancellationToken);
-        ValidateLaboratory(request, expectedFlagRequired: request.HasFlag);
-        var expectedFlagHash = request.HasFlag ? _flagHashService.HashFlag(request.ExpectedFlag!) : null;
-        var id = await _repository.CreateLaboratoryAsync(
+        var isPersonal = request.HasFlag && request.FlagMode == LaboratoryFlagMode.Personal;
+        ValidateLaboratory(request, expectedFlagRequired: request.HasFlag && !isPersonal);
+        var expectedFlagHash = request.HasFlag && !string.IsNullOrWhiteSpace(request.ExpectedFlag)
+            ? _flagHashService.HashFlag(request.ExpectedFlag)
+            : null;
+        var id = UUIDNext.Uuid.NewSequential();
+        await _repository.CreateLaboratoryAsync(
+            id,
             request,
             expectedFlagHash,
+            BuildFlagWrite(id, request),
             currentUser.UserId,
             cancellationToken);
 
@@ -372,20 +467,20 @@ public sealed class LaboratoryService : ILaboratoryService
             var notifTitle = "Новое задание";
             var notifMessage = $"Добавлена новая лабораторная работа: «{request.Title}»";
 
-            foreach (var studentId in studentIds)
+            // Одна вставка на всех студентов работы вместо запроса на каждого
+            var notifications = studentIds
+                .Select(studentId => new NotificationModel(UUIDNext.Uuid.NewSequential(), studentId, null, notifTitle,
+                    notifMessage, false, nowUtc))
+                .ToList();
+            if (notifications.Count > 0)
             {
-                var notification = new NotificationModel(
-                    id: UUIDNext.Uuid.NewSequential(),
-                    userId: studentId,
-                    calendarEventId: null,
-                    title: notifTitle,
-                    message: notifMessage,
-                    isRead: false,
-                    createdAtUtc: nowUtc);
+                await _notificationRepository.CreateManyAsync(notifications, cancellationToken);
+            }
 
-                await _notificationRepository.CreateAsync(notification, cancellationToken);
+            foreach (var notification in notifications)
+            {
                 await _notificationPush.SendToUserAsync(
-                    studentId,
+                    notification.UserId,
                     new NotificationMessageDto(notification.Id, notifTitle, notifMessage, nowUtc),
                     cancellationToken);
             }
@@ -412,27 +507,109 @@ public sealed class LaboratoryService : ILaboratoryService
         var updateFlagHash = request.HasFlag && !string.IsNullOrWhiteSpace(request.ExpectedFlag);
         var expectedFlagHash = updateFlagHash ? _flagHashService.HashFlag(request.ExpectedFlag!) : null;
 
+        var current = await _repository.GetTeacherFlagSettingsAsync(
+            laboratoryId,
+            currentUser.UserId,
+            IsAdmin(currentUser),
+            cancellationToken);
+
+        if (current is null)
+        {
+            throw new LaboratoryException(ErrorCodes.LaboratoryNotFound, "Лабораторная работа не найдена");
+        }
+
+        // Переход с персонального флага на общий: без общего флага работу нельзя было бы сдать
+        if (request.HasFlag
+            && request.FlagMode == LaboratoryFlagMode.Static
+            && current.Mode == LaboratoryFlagMode.Personal
+            && !updateFlagHash
+            && !current.HasExpectedFlag)
+        {
+            throw new LaboratoryException(
+                ErrorCodes.LaboratoryExpectedFlagRequired,
+                "Флаг обязателен для лабораторной работы со сдачей флага");
+        }
+
         await _repository.UpdateLaboratoryAsync(
             laboratoryId,
             request,
             expectedFlagHash,
             updateFlagHash,
+            BuildFlagWrite(laboratoryId, request),
             currentUser.UserId,
             IsAdmin(currentUser),
             cancellationToken);
     }
 
     /// <inheritdoc />
-    public Task DeleteLaboratoryAsync(Guid laboratoryId, CancellationToken cancellationToken)
+    public async Task<LaboratoryFlagSecretResponse> GetFlagSecretAsync(
+        Guid laboratoryId,
+        CancellationToken cancellationToken)
+    {
+        var settings = await GetOwnPersonalFlagSettingsAsync(laboratoryId, cancellationToken);
+        var result = new LaboratoryFlagSecretResponse
+        {
+            Secret = _personalFlags.UnprotectSecret(laboratoryId, settings.SecretProtected!),
+            Template = settings.Template ?? PersonalFlagFormula.DefaultTemplate
+        };
+
+        return result;
+    }
+
+    /// <inheritdoc />
+    public async Task<LaboratoryFlagSecretResponse> RegenerateFlagSecretAsync(
+        Guid laboratoryId,
+        CancellationToken cancellationToken)
     {
         var currentUser = GetCurrentUser();
-        var result = _repository.DeleteLaboratoryAsync(
+        var settings = await GetOwnPersonalFlagSettingsAsync(laboratoryId, cancellationToken);
+        var secret = PersonalFlagFormula.NewSecret();
+        var replaced = await _repository.ReplaceFlagSecretAsync(
             laboratoryId,
             currentUser.UserId,
             IsAdmin(currentUser),
+            _personalFlags.ProtectSecret(laboratoryId, secret),
             cancellationToken);
 
+        if (!replaced)
+        {
+            throw new LaboratoryException(ErrorCodes.LaboratoryNotFound, "Лабораторная работа не найдена");
+        }
+
+        var result = new LaboratoryFlagSecretResponse
+        {
+            Secret = secret,
+            Template = settings.Template ?? PersonalFlagFormula.DefaultTemplate
+        };
+
         return result;
+    }
+
+    /// <inheritdoc />
+    public async Task<PagedResultDto<ForeignFlagAttemptDto>> GetForeignFlagAttemptsAsync(
+        Guid laboratoryId,
+        GetForeignFlagAttemptsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var currentUser = GetCurrentUser();
+        var normalized = request with
+        {
+            Page = Math.Max(1, request.Page),
+            PageSize = Math.Clamp(request.PageSize, 1, 100)
+        };
+        var page = await _repository.GetForeignFlagAttemptsAsync(
+            laboratoryId,
+            currentUser.UserId,
+            IsAdmin(currentUser),
+            normalized,
+            cancellationToken);
+
+        if (page is null)
+        {
+            throw new LaboratoryException(ErrorCodes.LaboratoryNotFound, "Лабораторная работа не найдена");
+        }
+
+        return page;
     }
 
     /// <inheritdoc />
@@ -444,6 +621,21 @@ public sealed class LaboratoryService : ILaboratoryService
         var normalizedRequest = NormalizePaging(request);
         var result = _repository.GetTeacherReportsAsync(
             normalizedRequest,
+            currentUser.UserId,
+            IsAdmin(currentUser),
+            cancellationToken);
+
+        return result;
+    }
+
+    /// <inheritdoc />
+    public Task<TeacherReportSummaryDto> GetTeacherReportSummaryAsync(
+        GetTeacherReportSummaryRequest request,
+        CancellationToken cancellationToken)
+    {
+        var currentUser = GetCurrentUser();
+        var result = _repository.GetTeacherReportSummaryAsync(
+            request,
             currentUser.UserId,
             IsAdmin(currentUser),
             cancellationToken);
@@ -626,6 +818,26 @@ public sealed class LaboratoryService : ILaboratoryService
     }
 
     /// <inheritdoc />
+    public Task<TeacherGradebookMatrixResponse> GetTeacherGradebookMatrixAsync(
+        GetTeacherGradebookMatrixRequest request,
+        CancellationToken cancellationToken)
+    {
+        var currentUser = GetCurrentUser();
+        var normalizedRequest = request with
+        {
+            Page = Math.Max(1, request.Page),
+            PageSize = Math.Clamp(request.PageSize, 1, 100)
+        };
+        var result = _repository.GetTeacherGradebookMatrixAsync(
+            normalizedRequest,
+            currentUser.UserId,
+            IsAdmin(currentUser),
+            cancellationToken);
+
+        return result;
+    }
+
+    /// <inheritdoc />
     public async Task<TeacherGradebookItemDto> UpdateGradebookAsync(
         Guid studentId,
         UpdateTeacherGradebookRequest request,
@@ -677,25 +889,120 @@ public sealed class LaboratoryService : ILaboratoryService
         return _repository.GetDistinctBlocksAsync(currentUser.UserId, IsAdmin(currentUser), cancellationToken);
     }
 
-    private async Task<string?> GetExpectedFlagHashAsync(Guid laboratoryId, CancellationToken cancellationToken)
+    private LaboratoryFlagWrite BuildFlagWrite(Guid laboratoryId, CreateLaboratoryRequest request)
     {
-        var laboratory = await _repository.GetTeacherLaboratoryDetailsAsync(
-            laboratoryId,
-            GetCurrentUser().UserId,
-            true,
-            cancellationToken);
-
-        string? result = null;
-
-        if (laboratory?.HasExpectedFlag == true)
+        if (!request.HasFlag || request.FlagMode != LaboratoryFlagMode.Personal)
         {
-            result = await _repository.GetExpectedFlagHashAsync(laboratoryId, cancellationToken);
+            return LaboratoryFlagWrite.Static;
         }
+
+        if (!_personalFlags.IsAvailable)
+        {
+            throw new LaboratoryException(
+                ErrorCodes.LaboratoryPersonalFlagsUnavailable,
+                "Персональные флаги не настроены на сервере. Выберите общий флаг или обратитесь к администратору.");
+        }
+
+        // Секрет записывается, только если у работы его ещё нет: повторное сохранение не меняет флаги студентов
+        var result = new LaboratoryFlagWrite(
+            LaboratoryFlagMode.Personal,
+            NormalizeFlagTemplate(request.FlagTemplate),
+            _personalFlags.ProtectSecret(laboratoryId, PersonalFlagFormula.NewSecret()));
 
         return result;
     }
 
-    private static void ValidateReportFile(UploadLaboratoryReportFileDto file)
+    private static string NormalizeFlagTemplate(string? template)
+    {
+        var result = string.IsNullOrWhiteSpace(template) ? PersonalFlagFormula.DefaultTemplate : template.Trim();
+
+        return result;
+    }
+
+    private async Task<LaboratoryFlagSettings> GetOwnPersonalFlagSettingsAsync(
+        Guid laboratoryId,
+        CancellationToken cancellationToken)
+    {
+        var currentUser = GetCurrentUser();
+        var settings = await _repository.GetTeacherFlagSettingsAsync(
+            laboratoryId,
+            currentUser.UserId,
+            IsAdmin(currentUser),
+            cancellationToken);
+
+        if (settings is null)
+        {
+            throw new LaboratoryException(ErrorCodes.LaboratoryNotFound, "Лабораторная работа не найдена");
+        }
+
+        if (settings is not { HasFlag: true, Mode: LaboratoryFlagMode.Personal, SecretProtected: not null })
+        {
+            throw new LaboratoryException(
+                ErrorCodes.LaboratoryFlagSecretUnavailable,
+                "У этой работы нет персонального флага");
+        }
+
+        return settings;
+    }
+
+    private async Task NotifyForeignFlagAsync(
+        Guid laboratoryId,
+        Guid studentId,
+        Guid ownerId,
+        CancellationToken cancellationToken)
+    {
+        var context = await _repository.GetForeignFlagNotificationContextAsync(
+            laboratoryId,
+            studentId,
+            ownerId,
+            cancellationToken);
+
+        if (context?.TeacherId is not { } teacherId)
+        {
+            return;
+        }
+
+        var nowUtc = DateTimeOffset.UtcNow;
+        const string notifTitle = "Сдан чужой флаг";
+        var notifMessage = $"{context.StudentFullName} сдал(а) флаг студента {context.OwnerFullName} " +
+                           $"по лабораторной «{context.LaboratoryTitle}». Попытка отклонена.";
+        var notification = new NotificationModel(
+            id: UUIDNext.Uuid.NewSequential(),
+            userId: teacherId,
+            calendarEventId: null,
+            title: notifTitle,
+            message: notifMessage,
+            isRead: false,
+            createdAtUtc: nowUtc);
+
+        await _notificationRepository.CreateAsync(notification, cancellationToken);
+        await _notificationPush.SendToUserAsync(
+            teacherId,
+            new NotificationMessageDto(notification.Id, notifTitle, notifMessage, nowUtc),
+            cancellationToken);
+    }
+
+    private static void EnsureReportUploadAllowed(GetLaboratoryDetailsResponse labDetails)
+    {
+        if (labDetails.AllowReportUpload)
+        {
+            return;
+        }
+
+        throw labDetails.ReportStatus switch
+        {
+            LaboratoryReportStatus.Submitted or LaboratoryReportStatus.UnderReview => new LaboratoryException(
+                ErrorCodes.LaboratoryReportPendingReview, "Предыдущая версия отчета ожидает проверки"),
+            LaboratoryReportStatus.Accepted => new LaboratoryException(
+                ErrorCodes.LaboratoryReportAcceptedFinal, "Принятый отчет нельзя отправить повторно"),
+            _ => new LaboratoryException(
+                ErrorCodes.LaboratoryReportResubmitForbidden, "Повторная отправка отчета запрещена")
+        };
+    }
+
+    private static async Task<UploadLaboratoryReportFileDto> ValidateReportFileAsync(
+        UploadLaboratoryReportFileDto file,
+        CancellationToken cancellationToken)
     {
         if (file.Length <= 0)
         {
@@ -707,11 +1014,29 @@ public sealed class LaboratoryService : ILaboratoryService
             throw new LaboratoryException(ErrorCodes.LaboratoryReportFileTooLarge, "Размер файла отчета не должен превышать 10 MB");
         }
 
-        var extension = Path.GetExtension(file.FileName);
+        var fileName = SafeFileName.Normalize(file.FileName);
+        var extension = Path.GetExtension(fileName);
 
-        if (!AllowedReportExtensions.Contains(extension) || !AllowedReportContentTypes.Contains(file.ContentType))
+        if (!AllowedReportExtensions.Contains(extension)
+            || FileSignatures.ContentTypeFor(extension) is not { } contentType
+            || !await FileSignatures.MatchesAsync(file.Content, extension, cancellationToken))
         {
             throw new LaboratoryException(ErrorCodes.LaboratoryReportInvalidFileType, "Разрешены только PDF и DOCX файлы");
+        }
+
+        return file with { FileName = fileName, ContentType = contentType };
+    }
+
+    private async Task DeleteUncommittedReportFileAsync(string storagePath)
+    {
+        // Компенсация не должна подменять исходную ошибку; хранилище само пишет сбой удаления в журнал
+        try
+        {
+            await _fileStorage.DeleteAsync(storagePath, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // объект останется сиротой без ссылки из БД — выдать его нельзя
         }
     }
 
@@ -761,6 +1086,20 @@ public sealed class LaboratoryService : ILaboratoryService
             && !Uri.TryCreate(request.EnvironmentUrl, UriKind.Absolute, out _))
         {
             throw new LaboratoryException(ErrorCodes.LaboratoryEnvironmentUrlInvalid, "Некорректная ссылка на окружение");
+        }
+
+        if (!Enum.IsDefined(request.FlagMode))
+        {
+            throw new LaboratoryException(ErrorCodes.LaboratoryFlagModeInvalid, "Некорректный режим флага");
+        }
+
+        if (request.HasFlag
+            && request.FlagMode == LaboratoryFlagMode.Personal
+            && !PersonalFlagFormula.IsValidTemplate(NormalizeFlagTemplate(request.FlagTemplate)))
+        {
+            throw new LaboratoryException(
+                ErrorCodes.LaboratoryFlagTemplateInvalid,
+                "Шаблон флага: от 2 до 100 символов, ровно один %s, латиница, цифры и _-{}[]():.@#!+=/");
         }
 
         if (expectedFlagRequired && string.IsNullOrWhiteSpace(request.ExpectedFlag))
@@ -870,37 +1209,24 @@ public sealed class LaboratoryService : ILaboratoryService
         return result;
     }
 
+    /// <summary>Сколько сроков календарь получает за раз: больше в окне не помещается на экран</summary>
+    internal const int DeadlineLimit = 500;
+
     /// <inheritdoc />
-    public async Task<byte[]> ExportGradebookAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<LaboratoryDeadlineDto>> GetDeadlinesAsync(DateTimeOffset? from, DateTimeOffset? to,
+        CancellationToken cancellationToken)
     {
-        var currentUser = GetCurrentUser();
-        var rows = await _repository.GetTeacherGradebookForExportAsync(
-            currentUser.UserId, IsAdmin(currentUser), cancellationToken);
-
-        using var workbook = new XLWorkbook();
-        var ws = workbook.Worksheets.Add("Ведомость");
-
-        ws.Cell(1, 1).Value = "ФИО";
-        ws.Cell(1, 2).Value = "Группа";
-        ws.Cell(1, 3).Value = "Баллы";
-
-        var headerRow = ws.Row(1);
-        headerRow.Style.Font.Bold = true;
-        headerRow.Style.Fill.BackgroundColor = XLColor.LightBlue;
-
-        int row = 2;
-        foreach (var r in rows)
+        var now = DateTimeOffset.UtcNow;
+        var start = (from ?? now.AddDays(-62)).ToUniversalTime();
+        var end = (to ?? now.AddDays(183)).ToUniversalTime();
+        if (end <= start || end - start > Domain.Calendar.CalendarEventRange.MaxLength)
         {
-            ws.Cell(row, 1).Value = r.FullName;
-            ws.Cell(row, 2).Value = r.GroupName;
-            ws.Cell(row, 3).Value = r.TotalPoints;
-            row++;
+            throw new BusinessException(ErrorCodes.CalendarRangeInvalid,
+                "Укажите from и to: конец позже начала, окно не длиннее 400 дней");
         }
 
-        ws.Columns().AdjustToContents();
-
-        using var ms = new MemoryStream();
-        workbook.SaveAs(ms);
-        return ms.ToArray();
+        var currentUser = GetCurrentUser();
+        return await _repository.GetDeadlinesAsync(currentUser.UserId, currentUser.Role, start, end, DeadlineLimit,
+            cancellationToken);
     }
 }

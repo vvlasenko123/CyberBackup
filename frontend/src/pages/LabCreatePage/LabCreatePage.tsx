@@ -1,266 +1,49 @@
-import LaboratoryGroups from '../../components/LaboratoryGroups/LaboratoryGroups';
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
-import BlockAutocomplete from '../../components/BlockAutocomplete/BlockAutocomplete';
-import './LabCreatePage.css';
+import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
+import LabWizard from '../../features/labWizard/LabWizard';
+import { emptyState, toPayload, type WizardState } from '../../features/labWizard/labWizardModel';
 
-type Difficulty = 1 | 2 | 3;
+const CREATE_TEXT = { failed: 'Не удалось создать лабораторную работу. Введённое сохранено — попробуйте ещё раз.' } as const;
 
-type FormState = {
-    groupIds: string[];
-    restrictToGroups: boolean;
-    title: string;
-    shortDescription: string;
-    description: string;
-    narrative: string;
-    goal: string;
-    environmentUrl: string;
-    credentials: string;
-    difficulty: Difficulty;
-    block: string;
-    maxPoints: number | '';
-    hasFlag: boolean;
-    expectedFlag: string;
-    isPublished: boolean;
-    sortOrder: number | '';
-    deadlineAtUtc: string;
-};
-
-type CreateLabResponse = {
-    id: string;
-    title: string;
-};
-
-const INITIAL_FORM: FormState = {
-    groupIds: [],
-    restrictToGroups: false,
-    title: '',
-    shortDescription: '',
-    description: '',
-    narrative: '',
-    goal: '',
-    environmentUrl: '',
-    credentials: '',
-    difficulty: 1,
-    block: '',
-    maxPoints: '',
-    hasFlag: false,
-    expectedFlag: '',
-    isPublished: false,
-    sortOrder: '',
-    deadlineAtUtc: '',
-};
-
+/** Новая работа по шагам (макет m12); `?group=<id>` из карточки группы сразу назначает её этой группе. */
 const LabCreatePage = () => {
     const navigate = useNavigate();
-
-    const [form, setForm] = useState<FormState>(INITIAL_FORM);
-    const [submitting, setSubmitting] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [existingBlocks, setExistingBlocks] = useState<string[]>([]);
+    const [searchParams] = useSearchParams();
+    const [initial] = useState(() => emptyState(searchParams.get('group')));
+    const [blocks, setBlocks] = useState<string[]>([]);
     const [blocksLoading, setBlocksLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState<ApiErrorInfo | null>(null);
 
     useEffect(() => {
-        axiosInstance.get<string[]>('/public/api/v1/teacher/laboratories/blocks')
-            .then(res => setExistingBlocks(res.data))
-            .catch(() => { })
-            .finally(() => setBlocksLoading(false));
+        const controller = new AbortController();
+        axiosInstance.get<string[]>('/public/api/v1/teacher/laboratories/blocks', { signal: controller.signal })
+            .then(res => setBlocks(res.data))
+            .catch(() => { /* подсказки блоков необязательны */ })
+            .finally(() => { if (!controller.signal.aborted) setBlocksLoading(false); });
+        return () => controller.abort();
     }, []);
 
-    const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
-        setForm(prev => ({ ...prev, [key]: value }));
-
-    const handleSubmit = async (publish: boolean) => {
-        if (!form.title.trim() || !form.block.trim() || form.maxPoints === '' || !form.description.trim()) return;
-
-        if (form.restrictToGroups && form.groupIds.length === 0) return;
-
-        setSubmitting(true);
-        setError(null);
-
+    const save = async (state: WizardState) => {
+        if (saving) return false;
+        setSaving(true);
+        setSaveError(null);
         try {
-            const payload = {
-                groupIds: form.restrictToGroups ? form.groupIds : [],
-                title: form.title.trim(),
-                shortDescription: form.shortDescription.trim(),
-                description: form.description.trim(),
-                narrative: form.narrative.trim(),
-                goal: form.goal.trim(),
-                environmentUrl: form.environmentUrl.trim() || null,
-                credentials: form.credentials.trim() || null,
-                difficulty: form.difficulty,
-                block: form.block.trim(),
-                maxPoints: Number(form.maxPoints),
-                hasFlag: false,
-                expectedFlag: null,
-                isPublished: publish,
-                sortOrder: 0,
-                deadlineAtUtc: form.deadlineAtUtc ? new Date(form.deadlineAtUtc).toISOString() : null,
-                hints: [],
-            };
-
-            const res = await axiosInstance.post<CreateLabResponse>('/public/api/v1/teacher/laboratories', payload);
+            const res = await axiosInstance.post<{ id: string }>('/public/api/v1/teacher/laboratories', toPayload(state));
             navigate(`/labs/${res.data.id}`);
-        } catch (err: unknown) {
-            const axiosErr = err as { response?: { data?: { message?: string } } };
-            setError(axiosErr.response?.data?.message ?? 'Не удалось создать лабораторную работу');
+            return true;
+        } catch (err) {
+            setSaveError(parseApiError(err, { fallback: CREATE_TEXT.failed }));
+            return false;
         } finally {
-            setSubmitting(false);
+            setSaving(false);
         }
     };
 
-    const isValid = (!form.restrictToGroups || form.groupIds.length > 0) && form.title.trim() && form.block.trim() && form.maxPoints !== '' && form.description.trim();
-
-    return (
-        <div className="lab-create-page">
-            <div className="lab-create-breadcrumb">
-                <button className="lab-create-breadcrumb-link" onClick={() => navigate('/labs')}>
-                    Лабораторные
-                </button>
-                <span className="lab-create-breadcrumb-sep">/</span>
-                <span className="lab-create-breadcrumb-current">Создать лабораторную</span>
-            </div>
-
-            {/* Basic info */}
-            <div className="lab-create-section">
-                <p className="lab-create-section-title">Основное</p>
-
-                <div className="lab-create-field">
-                    <label className="lab-create-label lab-create-label--required">Название</label>
-                    <input
-                        className="lab-create-input"
-                        placeholder="SQL Workshop"
-                        value={form.title}
-                        onChange={e => set('title', e.target.value)}
-                    />
-                </div>
-
-                <div className="lab-create-field">
-                    <label className="lab-create-label lab-create-label--required">Краткое описание</label>
-                    <input
-                        className="lab-create-input"
-                        placeholder="Одна строка для списка лабораторных"
-                        value={form.shortDescription}
-                        onChange={e => set('shortDescription', e.target.value)}
-                    />
-                </div>
-
-                <div className="lab-create-row">
-                    <div className="lab-create-field">
-                        <label className="lab-create-label lab-create-label--required">Блок</label>
-                        <BlockAutocomplete
-                            value={form.block}
-                            onChange={v => set('block', v)}
-                            suggestions={existingBlocks}
-                            loading={blocksLoading}
-                            placeholder="Блок 1: Веб-безопасность"
-                            inputClassName="lab-create-input"
-                        />
-                    </div>
-                    <div className="lab-create-field">
-                        <label className="lab-create-label lab-create-label--required">Сложность</label>
-                        <select
-                            className="lab-create-select"
-                            value={form.difficulty}
-                            onChange={e => set('difficulty', Number(e.target.value) as Difficulty)}
-                        >
-                            <option value={1}>Лёгкая</option>
-                            <option value={2}>Средняя</option>
-                            <option value={3}>Сложная</option>
-                        </select>
-                    </div>
-                    <div className="lab-create-field">
-                        <label className="lab-create-label lab-create-label--required">Максимум баллов</label>
-                        <input
-                            className="lab-create-input"
-                            type="number"
-                            min={1}
-                            placeholder="150"
-                            value={form.maxPoints}
-                            onChange={e => set('maxPoints', e.target.value === '' ? '' : Number(e.target.value))}
-                        />
-                    </div>
-                    <div className="lab-create-field">
-                        <label className="lab-create-label">Дедлайн сдачи</label>
-                        <input
-                            className="lab-create-input"
-                            type="datetime-local"
-                            value={form.deadlineAtUtc}
-                            onChange={e => set('deadlineAtUtc', e.target.value)}
-                        />
-                    </div>
-                </div>
-                <LaboratoryGroups groupIds={form.groupIds} restricted={form.restrictToGroups}
-                    disabled={submitting} onChange={(groupIds, restrictToGroups) =>
-                        setForm(previous => previous ? { ...previous, groupIds, restrictToGroups } : previous)} />
-            </div>
-
-            {/* Content */}
-            <div className="lab-create-section">
-                <p className="lab-create-section-title">Содержание</p>
-
-                <div className="lab-create-field">
-                    <label className="lab-create-label lab-create-label--required">Полное описание</label>
-                    <textarea
-                        className="lab-create-textarea"
-                        placeholder="Подробное описание для студентов..."
-                        value={form.description}
-                        onChange={e => set('description', e.target.value)}
-                        rows={3}
-                    />
-                </div>
-
-                <div className="lab-create-row">
-                    <div className="lab-create-field">
-                        <label className="lab-create-label">URL среды</label>
-                        <input
-                            className="lab-create-input"
-                            placeholder="http://lab.local:8080/"
-                            value={form.environmentUrl}
-                            onChange={e => set('environmentUrl', e.target.value)}
-                        />
-                    </div>
-                    <div className="lab-create-field">
-                        <label className="lab-create-label">Учётные данные</label>
-                        <input
-                            className="lab-create-input"
-                            placeholder="guest/guest"
-                            value={form.credentials}
-                            onChange={e => set('credentials', e.target.value)}
-                        />
-                    </div>
-                </div>
-            </div>
-
-            {error && <div className="lab-create-error">{error}</div>}
-
-            <div className="lab-create-actions">
-                <button
-                    className="lab-create-btn-primary"
-                    onClick={() => handleSubmit(true)}
-                    disabled={submitting || !isValid}
-                >
-                    {submitting ? 'Создание...' : 'Опубликовать'}
-                </button>
-                <button
-                    className="lab-create-btn-primary"
-                    onClick={() => handleSubmit(false)}
-                    disabled={submitting || !isValid}
-                    style={{ background: '#374151', }}
-                >
-                    Сохранить как черновик
-                </button>
-                <button
-                    className="lab-create-btn-outline"
-                    onClick={() => navigate('/labs')}
-                    disabled={submitting}
-                >
-                    Отмена
-                </button>
-            </div>
-        </div>
-    );
+    return <LabWizard mode="create" labId={null} initial={initial} blocks={blocks} blocksLoading={blocksLoading}
+        saving={saving} saveError={saveError} onSave={save} onCancel={() => navigate('/labs')} />;
 };
 
 export default LabCreatePage;

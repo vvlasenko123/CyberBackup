@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р”РµС‚Р°Р»Рё РѕС‚С‡РµС‚Р° РґР»СЏ РїСЂРµРїРѕРґР°РІР°С‚РµР»СЏ
+/// Детали отчета для преподавателя
 /// </summary>
 public sealed record GetTeacherReportDetailsResponse
 {
@@ -15,5 +15,10 @@ public sealed record GetTeacherReportDetailsResponse
     public string? TeacherComment { get; init; }
     public bool AllowResubmit { get; init; }
     public IReadOnlyCollection<LaboratoryReportVersionDto> Versions { get; init; } = [];
+
+    /// <summary>
+    /// Последние попытки студента сдать чужой персональный флаг по этой работе (CB-18), не больше 20
+    /// </summary>
+    public IReadOnlyCollection<ForeignFlagAttemptDto> ForeignFlagAttempts { get; init; } = [];
 }
 

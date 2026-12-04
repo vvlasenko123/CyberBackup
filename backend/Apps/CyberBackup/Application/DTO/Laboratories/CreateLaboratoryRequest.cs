@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р—Р°РїСЂРѕСЃ СЃРѕР·РґР°РЅРёСЏ Р»Р°Р±РѕСЂР°С‚РѕСЂРЅРѕР№
+/// Запрос создания лабораторной
 /// </summary>
 public record CreateLaboratoryRequest
 {
@@ -20,6 +20,16 @@ public record CreateLaboratoryRequest
     public int MaxPoints { get; init; }
     public bool HasFlag { get; init; }
     public string? ExpectedFlag { get; init; }
+
+    /// <summary>
+    /// Режим флага: общий (по умолчанию) или персональный (CB-18)
+    /// </summary>
+    public LaboratoryFlagMode FlagMode { get; init; } = LaboratoryFlagMode.Static;
+
+    /// <summary>
+    /// Шаблон персонального флага с одним <c>%s</c>, например <c>NEO{%s}</c>; пусто — шаблон по умолчанию
+    /// </summary>
+    public string? FlagTemplate { get; init; }
     public bool IsPublished { get; init; }
     public int SortOrder { get; init; }
     public IReadOnlyCollection<LaboratoryHintInputDto> Hints { get; init; } = [];

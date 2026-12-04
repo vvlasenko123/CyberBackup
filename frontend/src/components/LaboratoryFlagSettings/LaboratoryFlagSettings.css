@@ -1,0 +1,282 @@
+.lab-flag-settings {
+    --lab-flag-accent: #1D9BF0;
+    --lab-flag-muted: #8A94A6;
+    --lab-flag-text: #E5E7EB;
+    --lab-flag-surface: #0F1720;
+    --lab-flag-border: #334155;
+    --lab-flag-danger: #F87171;
+    --lab-flag-success: #86EFAC;
+}
+
+.lab-flag-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    color: var(--lab-flag-text);
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.lab-flag-toggle input,
+.lab-flag-mode input {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    accent-color: var(--lab-flag-accent);
+}
+
+.lab-flag-modes {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.lab-flag-modes legend {
+    padding: 0 0 6px;
+}
+
+.lab-flag-mode {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--lab-flag-border);
+    border-radius: 10px;
+    background: var(--lab-flag-surface);
+    cursor: pointer;
+    transition: border-color 0.15s;
+}
+
+.lab-flag-mode--active {
+    border-color: var(--lab-flag-accent);
+}
+
+.lab-flag-mode:focus-within {
+    outline: 2px solid var(--lab-flag-accent);
+    outline-offset: 2px;
+}
+
+.lab-flag-mode-text {
+    display: grid;
+    gap: 4px;
+}
+
+.lab-flag-mode-title {
+    color: var(--lab-flag-text);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.lab-flag-mode-hint,
+.lab-flag-hint,
+.lab-flag-note {
+    color: var(--lab-flag-muted);
+    font-size: 13px;
+    line-height: 1.5;
+    margin: 0;
+}
+
+.lab-flag-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.lab-flag-input[aria-invalid='true'] {
+    border-color: var(--lab-flag-danger);
+}
+
+.lab-flag-mono {
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+.lab-flag-error {
+    color: #FCA5A5;
+    font-size: 13px;
+    margin: 0;
+}
+
+.lab-flag-success {
+    color: var(--lab-flag-success);
+    font-size: 13px;
+    margin: 0;
+}
+
+.lab-flag-secret,
+.lab-flag-foreign {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid #1F2937;
+    border-radius: 10px;
+    background: #0B1220;
+}
+
+.lab-flag-secret-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: var(--lab-flag-text);
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.lab-flag-badge {
+    min-width: 22px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: rgba(248, 113, 113, 0.16);
+    color: #FCA5A5;
+    font-size: 12px;
+    text-align: center;
+}
+
+.lab-flag-secret-value {
+    display: grid;
+    gap: 10px;
+}
+
+.lab-flag-secret-value code {
+    display: block;
+    padding: 10px 12px;
+    border: 1px solid var(--lab-flag-border);
+    border-radius: 8px;
+    background: var(--lab-flag-surface);
+    color: var(--lab-flag-text);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+    user-select: all;
+    -webkit-user-select: all;
+}
+
+.lab-flag-secret-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.lab-flag-btn {
+    justify-self: start;
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 1px solid var(--lab-flag-accent);
+    border-radius: 8px;
+    background: rgba(29, 155, 240, 0.12);
+    color: #BAE3FD;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+.lab-flag-btn:hover:not(:disabled) {
+    background: rgba(29, 155, 240, 0.22);
+}
+
+.lab-flag-btn:focus-visible {
+    outline: 2px solid var(--lab-flag-accent);
+    outline-offset: 2px;
+}
+
+.lab-flag-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.lab-flag-btn--ghost {
+    border-color: var(--lab-flag-border);
+    background: transparent;
+    color: var(--lab-flag-text);
+}
+
+.lab-flag-btn--danger {
+    border-color: rgba(248, 113, 113, 0.6);
+    background: rgba(248, 113, 113, 0.1);
+    color: #FCA5A5;
+}
+
+.lab-flag-btn--danger:hover:not(:disabled) {
+    background: rgba(248, 113, 113, 0.2);
+}
+
+.lab-flag-confirm {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid rgba(248, 113, 113, 0.5);
+    border-radius: 10px;
+    background: rgba(127, 29, 29, 0.18);
+}
+
+.lab-flag-confirm-title {
+    margin: 0;
+    color: #FECACA;
+    font-weight: 600;
+}
+
+.lab-flag-error-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    color: #FCA5A5;
+    font-size: 14px;
+}
+
+.lab-flag-foreign-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.lab-flag-foreign-item {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--lab-flag-danger);
+    border-radius: 6px;
+    background: rgba(248, 113, 113, 0.06);
+    color: #D1D5DB;
+    font-size: 14px;
+}
+
+.lab-flag-foreign-group,
+.lab-flag-foreign-date {
+    color: var(--lab-flag-muted);
+}
+
+.lab-flag-foreign-date {
+    font-size: 13px;
+}
+
+@media (max-width: 767px) {
+    .lab-flag-modes {
+        grid-template-columns: 1fr;
+    }
+
+    .lab-flag-btn {
+        min-height: 44px;
+    }
+
+    .lab-flag-input {
+        font-size: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lab-flag-mode,
+    .lab-flag-btn {
+        transition: none;
+    }
+}
