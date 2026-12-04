@@ -25,7 +25,8 @@
 }
 
 .input-error {
-    font-size: 12px;
-    color: #DC2626;
+    font-size: 13px;
+    /* #DC2626 на тёмном фоне не дотягивал до контраста 4.5:1 */
+    color: var(--danger-text);
     margin-top: 4px;
 }

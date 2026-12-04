@@ -1,29 +1,19 @@
 import { Link } from 'react-router-dom';
+import { ErrorPage } from './ErrorPage/ErrorPage';
 
-const Unauthorized = () => {
-    return (
-        <div
-            style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                height: '100vh',
-                textAlign: 'center',
-                gap: '15px',
-                backgroundColor: '#0F1720',
-                color: '#E5E7EB',
-            }}
-        >
-            <h1 style={{ color: '#EF4444', fontSize: '48px', margin: 0 }}>401</h1>
-            <h3 style={{ margin: 0 }}>
-                Доступ запрещён.<br />У вас нет прав для просмотра этой страницы.
-            </h3>
-            <Link to="/dashboard" style={{ color: '#4EA1FF' }}>
-                Вернуться на главную
-            </Link>
-        </div>
-    );
-};
+const UNAUTHORIZED_TEXT = {
+    title: 'Доступ запрещён.',
+    description: 'У вас нет прав для просмотра этой страницы.',
+    switchAccount: 'Войти под другой учётной записью',
+} as const;
+
+const Unauthorized = () => (
+    <ErrorPage
+        code="401"
+        title={UNAUTHORIZED_TEXT.title}
+        description={UNAUTHORIZED_TEXT.description}
+        secondary={<Link to="/logout" className="error-page__secondary">{UNAUTHORIZED_TEXT.switchAccount}</Link>}
+    />
+);
 
 export default Unauthorized;

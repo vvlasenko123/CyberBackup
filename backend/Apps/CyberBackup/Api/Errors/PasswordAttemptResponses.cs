@@ -3,7 +3,8 @@ using Application.Abstractions.Services.Auth;
 namespace Api.Errors;
 
 /// <summary>
-/// Тела ответов защиты от перебора пароля: остаток попыток и время до разблокировки
+/// Тела ответов защиты от перебора пароля: остаток попыток и время до разблокировки.
+/// Возвращают <see cref="AttemptLimitError"/>; traceId добавляет конвейер ошибок
 /// </summary>
 public static class PasswordAttemptResponses
 {
@@ -27,14 +28,12 @@ public static class PasswordAttemptResponses
     /// </summary>
     public static object Invalid(string code, InvalidPasswordAttemptException exception)
     {
-        return new
-        {
+        return new AttemptLimitError(
             code,
-            message = exception.Message,
-            remainingAttempts = exception.RemainingAttempts,
-            retryAfterSeconds = exception.LockedUntilUtc is null ? (int?)null : exception.RetryAfterSeconds,
-            unlockAtUtc = exception.LockedUntilUtc
-        };
+            exception.Message,
+            exception.RemainingAttempts,
+            exception.LockedUntilUtc is null ? null : exception.RetryAfterSeconds,
+            exception.LockedUntilUtc);
     }
 
     /// <summary>
@@ -42,13 +41,11 @@ public static class PasswordAttemptResponses
     /// </summary>
     public static object Limited(PasswordAttemptsLimitedException exception)
     {
-        return new
-        {
-            code = RateLimited,
-            message = exception.Message,
-            remainingAttempts = 0,
-            retryAfterSeconds = exception.RetryAfterSeconds,
-            unlockAtUtc = (DateTimeOffset?)exception.LockedUntilUtc
-        };
+        return new AttemptLimitError(
+            RateLimited,
+            exception.Message,
+            0,
+            exception.RetryAfterSeconds,
+            exception.LockedUntilUtc);
     }
 }

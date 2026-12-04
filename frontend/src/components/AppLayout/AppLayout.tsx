@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { logoutRequest } from '../../features/auth/session';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import './AppLayout.css';
 import type { User, UserRole } from '../../utils/types';
 import { Sidebar } from './Sidebar/Sidebar';
@@ -9,11 +9,17 @@ import { useNotifications } from '../../features/notifications/useNotifications'
 import { NotificationBell } from '../../features/notifications/NotificationBell';
 import { NotificationToast } from '../../features/notifications/NotificationToast';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
+import { ConnectionToast } from '../ConnectionToast/ConnectionToast';
+import { BottomNav } from './BottomNav/BottomNav';
+import { useIsPhone } from '../../hooks/useIsPhone';
+import { isStudentLabSubscreen } from '../../utils/mobileReady';
 
 export const AppLayout: React.FC = () => {
     const navigate = useNavigate();
 
     const isDesktop = useIsDesktop();
+    const isPhone = useIsPhone();
+    const { pathname } = useLocation();
     const [menuOpen, setMenuOpen] = useState(false);
 
     const [role, setRole] = useState<UserRole>(
@@ -37,8 +43,16 @@ export const AppLayout: React.FC = () => {
         navigate('/login');
     };
 
+    // CB-23: на телефоне студент ходит нижней панелью «Главная / Лабораторные / Ещё» (макеты 119–128);
+    // у карточки работы и сдачи отчёта свои строка «Назад» и кнопка действия, общие шапка и панель скрыты.
+    // Преподаватель и админ на телефоне и все роли на планшете остаются с бургером: нижней панели в их макетах нет.
+    const studentPhone = isPhone && role === 'student';
+    const labSubscreen = studentPhone && isStudentLabSubscreen(pathname);
+    const layoutClass = ['layout', studentPhone && 'layout--student-phone', labSubscreen && 'layout--lab-subscreen']
+        .filter(Boolean).join(' ');
+
     return (
-        <div className="layout">
+        <div className={layoutClass}>
             <Sidebar
                 role={role}
                 user={user}
@@ -68,10 +82,13 @@ export const AppLayout: React.FC = () => {
                 <main className="layout__page">
                     <Outlet />
                 </main>
+
+                {studentPhone && !labSubscreen && <BottomNav />}
             </div>
 
             {/* Toast — вне layout чтобы не обрезался */}
             <NotificationToast toast={latestToast} onDismiss={dismissToast} />
+            <ConnectionToast />
         </div>
     );
 };

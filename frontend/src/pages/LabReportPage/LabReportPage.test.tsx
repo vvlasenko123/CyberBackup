@@ -18,8 +18,9 @@ function renderReport() {
     return renderPage(<LabReportPage />, '/labs/:labId/report', '/labs/lab-1/report');
 }
 
+// Макет m06: вкладок нет — загрузка и история на одном экране; ждём, пока экран отрисуется
 async function openUploadTab() {
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Загрузить' }));
+    await screen.findByRole('heading', { name: 'История версий' });
 }
 
 describe('LabReportPage', () => {
@@ -27,14 +28,16 @@ describe('LabReportPage', () => {
         setupReport();
         renderReport();
         expect(await screen.findByText('Отчёты ещё не загружались')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'История версий' })).toHaveClass('lab-report-tab--active');
-        expect(screen.queryByRole('button', { name: 'Отправить отчет' })).not.toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Сдайте отчёт' })).toBeInTheDocument();
+        // Одна главная кнопка по состоянию; до выбора файла она недоступна
+        expect(screen.getByRole('button', { name: 'Сдать отчёт' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'История версий' })).not.toBeInTheDocument();
     });
     it('disables submission until a file is selected', async () => {
         setupReport();
         renderReport();
         await openUploadTab();
-        expect(await screen.findByRole('button', { name: 'Отправить отчет' })).toBeDisabled();
+        expect(await screen.findByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).toBeDisabled();
     });
     it.each([true, false])('uploads a file (success: %s)', async success => {
         let fileName = '';
@@ -59,13 +62,13 @@ describe('LabReportPage', () => {
         const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
         const user = userEvent.setup();
         await user.upload(input, new File(['report contents'], 'report.pdf', { type: 'application/pdf' }));
-        await user.click(screen.getByRole('button', { name: 'Отправить отчет' }));
+        await user.click(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ }));
         if (success) {
             expect(await screen.findByText('Отчёты ещё не загружались')).toBeInTheDocument();
             expect(reads).toBe(2);
         } else {
             expect(await screen.findByText('Не удалось загрузить отчёт. Попробуйте ещё раз.')).toBeInTheDocument();
-            expect(screen.getByRole('button', { name: 'Отправить отчет' })).toBeEnabled();
+            expect(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).toBeEnabled();
             expect(screen.getByText('report.pdf')).toBeInTheDocument();
         }
         expect(fileName).toBe('report.pdf');
@@ -92,7 +95,7 @@ describe('report history and resubmission', () => {
     it('shows versions newest first with their statuses and download availability', async () => {
         existingReport([version(1, 3), { ...version(3, 4), fileDownloadUrl: `${API}/download` }, version(2, 2)]);
         renderReport();
-        expect(await screen.findByRole('button', { name: 'История версий' })).toHaveClass('lab-report-tab--active');
+        expect(await screen.findByRole('heading', { name: 'История версий' })).toBeInTheDocument();
         const rows = screen.getAllByRole('row').slice(1);
         expect(rows.map(row => within(row).getAllByRole('cell')[0].textContent)).toEqual(['v3', 'v2', 'v1']);
         expect(rows[0]).toHaveTextContent('Принята');
@@ -110,19 +113,20 @@ describe('report history and resubmission', () => {
         ]);
         renderReport();
         await openUploadTab();
-        expect(await screen.findByText('Добавьте выводы')).toBeInTheDocument();
-        expect(screen.getByText('Версия 2 · Нужны правки')).toBeInTheDocument();
+        // Комментарий — в центре экрана, с номером версии (макет m06)
+        expect(await screen.findByText('«Добавьте выводы»')).toBeInTheDocument();
+        expect(screen.getByText(/^версия 2/)).toBeInTheDocument();
         expect(screen.queryByText('Старый комментарий')).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Отправить отчет' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).toBeDisabled();
     });
     it('hides upload controls when resubmission is forbidden but retains history', async () => {
         existingReport([version(1, 4)], false);
         const { container } = renderReport();
         await openUploadTab();
         expect(await screen.findByText('Повторная загрузка отчёта сейчас недоступна')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Отправить отчет' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).not.toBeInTheDocument();
         expect(container.querySelector('input[type="file"]')).toBeNull();
-        await userEvent.setup().click(screen.getByRole('button', { name: 'История версий' }));
+        expect(screen.getByRole('heading', { name: 'История версий' })).toBeInTheDocument();
         expect(screen.getByText('v1')).toBeInTheDocument();
     });
     it('accepts a dropped file and ignores an empty drop', async () => {
@@ -131,10 +135,28 @@ describe('report history and resubmission', () => {
         await openUploadTab();
         const zone = container.querySelector('input[type="file"]')!.parentElement!;
         fireEvent.drop(zone, { dataTransfer: { files: [] } });
-        expect(screen.getByRole('button', { name: 'Отправить отчет' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).toBeDisabled();
         fireEvent.drop(zone, { dataTransfer: { files: [new File(['test'], 'dropped.pdf', { type: 'application/pdf' })] } });
         expect(screen.getByText('dropped.pdf')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Отправить отчет' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).toBeEnabled();
+    });
+    it.each([
+        ['report.doc', 10, 'Загрузите отчёт в формате PDF или DOCX'],
+        ['photo.png', 10, 'Загрузите отчёт в формате PDF или DOCX'],
+        ['empty.pdf', 0, 'Файл пустой'],
+        ['huge.pdf', 10 * 1024 * 1024 + 1, 'Файл больше 10 МБ'],
+    ])('rejects %s before sending', async (name, size, message) => {
+        setupReport();
+        const { container } = renderReport();
+        await openUploadTab();
+        const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+        expect(input).toHaveAttribute('accept', '.pdf,.docx');
+        const file = new File(['x'], name);
+        Object.defineProperty(file, 'size', { value: size });
+        fireEvent.change(input, { target: { files: [file] } });
+        expect(await screen.findByRole('alert')).toHaveTextContent(message);
+        expect(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).toBeDisabled();
+        expect(screen.queryByText(name)).not.toBeInTheDocument();
     });
     it('retries the selected file after failure and refreshes history on success', async () => {
         setupReport();
@@ -152,15 +174,14 @@ describe('report history and resubmission', () => {
         const user = userEvent.setup();
         await openUploadTab();
         await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['test'], 'retry.pdf', { type: 'application/pdf' }));
-        await user.click(screen.getByRole('button', { name: 'Отправить отчет' }));
+        await user.click(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ }));
         expect(await screen.findByText('Не удалось загрузить отчёт. Попробуйте ещё раз.')).toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Отправить отчет' }));
+        await user.click(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ }));
         expect(await screen.findByText('v1')).toBeInTheDocument();
         expect(names).toEqual(['retry.pdf', 'retry.pdf']);
         expect(screen.queryByText('Не удалось загрузить отчёт. Попробуйте ещё раз.')).not.toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: 'Загрузить' }));
-        expect(screen.getByText('Отчёт успешно отправлен!')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Отправить отчет' })).toBeDisabled();
+        expect(screen.getByText('Отчёт отправлен. Преподаватель увидит его в очереди проверки.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).toBeDisabled();
     });
     it.each([
         ["attachment; filename*=UTF-8''%D0%BE%D1%82%D1%87%D1%91%D1%82.pdf", 'отчёт.pdf'],
@@ -183,7 +204,7 @@ describe('report history and resubmission', () => {
         });
         renderReport();
         const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: 'История версий' }));
+        await screen.findByRole('heading', { name: 'История версий' });
         await user.click(screen.getByRole('button', { name: 'Скачать' }));
         await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:test-report'));
         expect(downloadedName).toBe(expectedName);
@@ -214,8 +235,8 @@ it('prevents duplicate submission while the upload is pending', async () => {
     await openUploadTab();
     await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['test'], 'pending.pdf', { type: 'application/pdf' }));
     try {
-        await user.click(screen.getByRole('button', { name: 'Отправить отчет' }));
-        const button = screen.getByRole('button', { name: 'Отправка...' });
+        await user.click(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ }));
+        const button = screen.getByRole('button', { name: 'Отправка…' });
         expect(button).toBeDisabled();
         await user.click(button);
         await waitFor(() => expect(requests).toBe(1));
@@ -228,7 +249,7 @@ it('shows download failure and permits retry', async () => {
     existingReport([{ ...version(1), fileDownloadUrl: `${API}/download` }]);
     let calls = 0; server.use(http.get(`${API}/download`, () => { calls++; return HttpResponse.error(); }));
     renderReport(); const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'История версий' }));
+    await screen.findByRole('heading', { name: 'История версий' });
     await user.click(screen.getByRole('button', { name: 'Скачать' }));
     expect(await screen.findByText('Не удалось скачать отчёт. Попробуйте ещё раз.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Скачать' }));
@@ -240,12 +261,11 @@ it('reports history refresh failure separately after a successful upload', async
         http.get(`${endpoint}/reports/my`, () => uploaded ? HttpResponse.error() : HttpResponse.json({ allowResubmit: true, versions: [version(1)] })));
     const { container } = renderReport(); const user = userEvent.setup(); await openUploadTab();
     await user.upload(container.querySelector<HTMLInputElement>('input[type=file]')!, new File(['test'], 'report.pdf', { type: 'application/pdf' }));
-    await user.click(screen.getByRole('button', { name: 'Отправить отчет' }));
+    await user.click(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ }));
     expect(await screen.findByText('Не удалось обновить историю отчётов. Попробуйте обновить страницу.')).toBeInTheDocument();
     expect(screen.getByText('v1')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Загрузить' }));
-    expect(screen.getByText('Отчёт успешно отправлен!')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Отправить отчет' })).toBeDisabled();
+    expect(screen.getByText('Отчёт отправлен. Преподаватель увидит его в очереди проверки.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).toBeDisabled();
 });
 it('clears the previous title, report and selected file when labId changes without unmounting', async () => {
     existingReport([version(1)]);
@@ -256,8 +276,90 @@ it('clears the previous title, report and selected file when labId changes witho
     await openUploadTab();
     await user.upload(container.querySelector<HTMLInputElement>('input[type=file]')!, new File(['old'], 'old.pdf', { type: 'application/pdf' }));
     await user.click(screen.getByRole('button', { name: 'Другая лабораторная' }));
-    expect(await screen.findByRole('heading', { name: 'Отчёт: Другая работа' })).toBeInTheDocument();
+    expect(await screen.findByText('Другая работа · отчёт')).toBeInTheDocument();
     expect(screen.queryByText('old.pdf')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'История версий' })).toHaveClass('lab-report-tab--active');
+    expect(screen.getByRole('heading', { name: 'Сдайте отчёт' })).toBeInTheDocument();
     expect(screen.getByText('Отчёты ещё не загружались')).toBeInTheDocument(); expect(screen.queryByText('v1')).not.toBeInTheDocument();
+});
+
+describe('upload errors (CB-9)', () => {
+    async function chooseAndSend(container: HTMLElement) {
+        const user = userEvent.setup();
+        await openUploadTab();
+        await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['test'], 'report.pdf', { type: 'application/pdf' }));
+        await user.click(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ }));
+        return user;
+    }
+
+    it('treats a lost response as success when the version reached the server, without re-sending', async () => {
+        setupReport();
+        let posts = 0;
+        server.use(
+            http.post(`${endpoint}/reports`, () => { posts++; return HttpResponse.error(); }),
+            http.get(`${endpoint}/reports/my`, () => posts > 0
+                ? HttpResponse.json({ allowResubmit: false, versions: [version(1)] })
+                : new HttpResponse(null, { status: 404 })),
+        );
+        const { container } = renderReport();
+        await chooseAndSend(container);
+        expect(await screen.findByText('v1')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(posts).toBe(1);
+    });
+
+    it('offers retry after a network failure when nothing was stored', async () => {
+        setupReport();
+        let posts = 0;
+        server.use(
+            http.post(`${endpoint}/reports`, () => { posts++; return posts === 1 ? HttpResponse.error() : new HttpResponse(null, { status: 201 }); }),
+            http.get(`${endpoint}/reports/my`, () => HttpResponse.json({ allowResubmit: true, versions: posts > 1 ? [version(1)] : [] })),
+        );
+        const { container } = renderReport();
+        const user = await chooseAndSend(container);
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Нет связи с сервером. Проверьте интернет и повторите');
+        expect(screen.getByText('report.pdf')).toBeInTheDocument();
+        await user.click(within(alert).getByRole('button', { name: 'Повторить отправку' }));
+        expect(await screen.findByText('v1')).toBeInTheDocument();
+        expect(posts).toBe(2);
+    });
+
+    it('explains a conflict by code, refreshes history and offers no blind retry', async () => {
+        existingReport([version(1)]);
+        server.use(http.post(`${endpoint}/reports`, () => HttpResponse.json({
+            code: 'laboratory_report.pending_review', message: 'Предыдущая версия отчета ожидает проверки', traceId: 'trace-409',
+        }, { status: 409 })));
+        const { container } = renderReport();
+        await chooseAndSend(container);
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Предыдущая версия ещё на проверке. Новую можно отправить после ответа преподавателя');
+        expect(alert).toHaveTextContent('Код обращения: trace-409');
+        expect(within(alert).queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('shows the size limit message for 413 from the server', async () => {
+        setupReport();
+        server.use(http.post(`${endpoint}/reports`, () => HttpResponse.json({
+            code: 'request.too_large', message: 'Превышен допустимый размер запроса', traceId: 't',
+        }, { status: 413 })));
+        const { container } = renderReport();
+        await chooseAndSend(container);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Файл слишком большой. Выберите файл меньше');
+    });
+
+    it('retries loading history after a failure', async () => {
+        setupReport();
+        let reads = 0;
+        server.use(http.get(`${endpoint}/reports/my`, () => {
+            reads++;
+            return reads === 1 ? HttpResponse.json({ code: 'server.internal_error', message: 'x', traceId: 'tr' }, { status: 500 })
+                : HttpResponse.json({ allowResubmit: true, versions: [version(2)] });
+        }));
+        renderReport();
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('Не удалось обновить историю отчётов. Попробуйте обновить страницу.');
+        await userEvent.setup().click(within(alert).getByRole('button', { name: 'Обновить историю' }));
+        expect(await screen.findByText('v2')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
 });

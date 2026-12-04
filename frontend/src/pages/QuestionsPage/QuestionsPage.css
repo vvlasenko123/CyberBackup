@@ -715,9 +715,66 @@
     color: rgba(255, 255, 255, .85);
 }
 
-.qst-selected-files li span {
+.qst-selected-files li .qst-selected-files__name {
     flex: 1;
     overflow-wrap: anywhere;
+}
+
+.qst-selected-files li .qst-selected-files__size {
+    flex: none;
+    color: rgba(255, 255, 255, .55);
+}
+
+.qst-selected-files .file-type-icon {
+    transform: scale(.75);
+    transform-origin: center;
+}
+
+.qst-selected-files button {
+    min-width: 24px;
+    min-height: 24px;
+    font-size: 16px;
+    line-height: 1;
+}
+
+/* Перетаскивание файлов на панель сообщения */
+.qst-chat-bar {
+    position: relative;
+}
+
+.qst-chat-bar--dragging {
+    border-color: #027ef2;
+}
+
+.qst-drop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px dashed #027ef2;
+    border-radius: 12px;
+    background: rgba(2, 126, 242, .14);
+    color: #e6f1ff;
+    font-size: 14px;
+    font-weight: 600;
+    pointer-events: none;
+}
+
+.qst-upload-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, .7);
+}
+
+.qst-upload-progress progress {
+    flex: 1;
+    height: 6px;
+    accent-color: #027ef2;
 }
 
 .qst-selected-files button,
@@ -1124,4 +1181,94 @@
     .qst-close-dialog .qst-form-actions {
         flex-direction: column-reverse;
     }
+}
+.qst-error-banner {
+    margin-bottom: 16px;
+}
+
+.qst-form-error {
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--danger-text);
+}
+
+/* ── Скелетон (QuestionsSkeleton.tsx) ─────────────────────── */
+/* Поля и кнопки до загрузки: размеры настоящих элементов, без действий */
+.qst-control--skeleton {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    opacity: 0.5;
+    cursor: default;
+    pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+/* Высоты полей формы: input — 40px, CustomSelect — 39px (у span своей высоты строки поля нет) */
+.qst-form-input.qst-control--skeleton {
+    display: flex;
+    min-height: 40px;
+}
+
+.qst-form-input.qst-control--select {
+    min-height: 39px;
+}
+
+/* У input по умолчанию content-box: max-width считается без отступов */
+.qst-filter-input.qst-control--skeleton {
+    box-sizing: content-box;
+}
+
+.qst-card--skeleton {
+    cursor: default;
+    pointer-events: none;
+}
+
+/* Заголовок занимает строку, иначе ширина заглушки в процентах считается от пустого блока */
+.qst-card--skeleton .qst-card__title {
+    flex: 1;
+}
+
+/* Шапка страницы вопроса: те же отступы, что у итоговой (inline-стили страницы) */
+.qst-header--detail {
+    margin-top: 4px;
+}
+
+.qst-detail-title--skeleton {
+    margin: 0;
+}
+
+.qst-chat-bar__input--skeleton {
+    /* Пустое поле высотой textarea в одну строку; inline-block сохраняет ту же строку под полем */
+    display: inline-block;
+    box-sizing: border-box;
+    height: 40px;
+    vertical-align: baseline;
+}
+
+/* Кнопки действий (файл, закрыть) — на телефоне свёрнуты в одну круглую кнопку */
+.qst-chat-actions--skeleton {
+    display: block;
+    width: 188px;
+    height: 40px;
+    border-radius: 8px;
+}
+
+@media (max-width: 768px) {
+    .qst-chat-bar__input--skeleton {
+        display: block;
+    }
+
+    .qst-chat-actions--skeleton {
+        grid-column: 1;
+        grid-row: 1;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+    }
+}
+
+.qst-msg__bubble--skeleton {
+    background: rgba(255, 255, 255, 0.04);
 }
