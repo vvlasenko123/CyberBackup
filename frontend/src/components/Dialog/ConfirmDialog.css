@@ -1,0 +1,29 @@
+.confirm-dialog__btn {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    font: 600 14px var(--font-body);
+    cursor: pointer;
+}
+
+.confirm-dialog__btn:disabled { opacity: 0.6; cursor: default; }
+
+.confirm-dialog__btn:focus-visible { outline: 2px solid #60A5FA; outline-offset: 2px; }
+
+.confirm-dialog__btn--secondary { border-color: var(--mobile-border); background: transparent; color: #DCE6F2; }
+
+.confirm-dialog__btn--secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.05); }
+
+.confirm-dialog__btn--primary { background: var(--mobile-primary); color: #fff; }
+
+.confirm-dialog__btn--primary:hover:not(:disabled) { background: var(--mobile-primary-hover); }
+
+/* #B91C1C: белый текст с контрастом 6,5:1 */
+.confirm-dialog__btn--danger { background: #B91C1C; color: #fff; }
+
+.confirm-dialog__btn--danger:hover:not(:disabled) { background: #991B1B; }
+
+@media (max-width: 767.98px) {
+    .confirm-dialog__btn { flex: 1; min-height: 48px; }
+}

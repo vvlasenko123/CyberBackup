@@ -1,0 +1,291 @@
+/* Главная (HUB-1, макеты m01–m03): «Дальше» студента, очередь преподавателя, колонка сроков и прогресса. */
+.dash-hub {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.dash-hub__row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.dash-hub__cta { flex-shrink: 0; min-height: 52px; padding: 0 26px; font-size: 16px; }
+
+.dash-hub__error { margin-top: 12px; }
+
+.dash-next {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin: 18px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.dash-next__card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+}
+
+/* Первое дело — главное: рамка заметнее */
+.dash-next__card:first-child { border-color: rgba(255, 255, 255, 0.3); }
+
+.dash-next__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+}
+
+.dash-next__badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 26px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.dash-next__badge--revision { background: rgba(244, 114, 182, 0.2); color: #FBCFE8; }
+.dash-next__badge--overdue { background: rgba(239, 68, 68, 0.24); color: #FECACA; }
+.dash-next__badge--deadline { background: rgba(245, 158, 11, 0.22); color: #FDE1B8; }
+.dash-next__badge--answer { background: rgba(47, 143, 255, 0.24); color: #CFE4FF; }
+
+.dash-next__meta { color: rgba(255, 255, 255, 0.72); font-size: 12.5px; white-space: nowrap; }
+
+.dash-next__title {
+    margin: 2px 0 0;
+    font-family: var(--font-heading);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: #fff;
+    overflow-wrap: anywhere;
+}
+
+.dash-next__detail {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 13px;
+    line-height: 1.4;
+    flex: 1;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.dash-next__action { margin-top: 6px; min-height: 40px; font-size: 14px; }
+
+.dash-hub__done { align-self: flex-start; margin-top: 16px; }
+
+.dash-hub__more {
+    align-self: flex-start;
+    margin-top: 12px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    text-underline-offset: 3px;
+}
+
+.dash-hub__note { margin: 12px 0 0; color: rgba(255, 255, 255, 0.8); font-size: 13px; }
+
+.dash-hub__retry {
+    min-height: 24px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: #fff;
+    font: 600 13px var(--font-body);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.dash-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin: 18px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.dash-stat { display: flex; flex-direction: column; gap: 6px; min-height: 92px; box-sizing: border-box; }
+
+.dash-stat__value { font-family: var(--font-heading); font-size: 28px; font-weight: 600; line-height: 1; color: #fff; }
+
+.dash-stat__label { color: rgba(255, 255, 255, 0.8); font-size: 13px; line-height: 1.35; }
+
+/* Карточки колонки и блока вопросов */
+.dash-aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+.dash-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 18px 20px;
+    border: 1px solid var(--mobile-border);
+    border-radius: 18px;
+    background: var(--mobile-surface);
+}
+
+.dash-card__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.dash-card__title { margin: 0 0 6px; font-family: var(--font-heading); font-size: 16px; font-weight: 500; color: #fff; }
+
+.dash-card__head .dash-card__title { margin-bottom: 0; }
+
+.dash-card__link {
+    align-self: flex-start;
+    min-height: 24px;
+    display: inline-flex;
+    align-items: center;
+    margin-top: 4px;
+    color: var(--link);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.dash-card__head .dash-card__link { margin-top: 0; }
+
+.dash-card__link:hover { text-decoration: underline; }
+
+.dash-card__empty { margin: 4px 0; color: var(--mobile-muted); font-size: 14px; }
+
+.dash-card__caption { margin: 8px 0 0; color: var(--mobile-muted); font-size: 13px; }
+
+.dash-deadlines, .dash-questions { margin: 0; padding: 0; list-style: none; }
+
+.dash-deadline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 56px;
+    padding: 8px 0;
+    border-bottom: 1px solid #263140;
+    color: inherit;
+    text-decoration: none;
+}
+
+.dash-deadlines li:last-child .dash-deadline { border-bottom: 0; }
+
+.dash-deadline__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+
+.dash-deadline__title { color: #fff; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.dash-deadline:hover .dash-deadline__title { text-decoration: underline; }
+
+.dash-deadline__date { color: var(--mobile-muted); font-size: 12.5px; }
+
+.dash-deadline__chip {
+    flex-shrink: 0;
+    padding: 3px 9px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #D7DEE8;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.dash-deadline__chip--soon { background: var(--mobile-warning-surface); color: var(--mobile-warning); }
+
+.dash-score { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; }
+
+.dash-score__value { font-family: var(--font-heading); font-size: 30px; font-weight: 600; color: #fff; line-height: 1; }
+
+.dash-score__of { color: var(--mobile-muted); font-family: var(--font-heading); font-size: 15px; }
+
+.dash-bar { height: 8px; border-radius: 4px; background: #2A3441; overflow: hidden; }
+
+.dash-bar span { display: block; height: 100%; border-radius: inherit; background: var(--mobile-accent); }
+
+.dash-question {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 8px 0;
+    border-bottom: 1px solid #263140;
+    color: inherit;
+    text-decoration: none;
+}
+
+.dash-questions li:last-child .dash-question { border-bottom: 0; }
+
+.dash-question__avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #2563EB;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.dash-question__body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+.dash-question__who { color: #fff; font-size: 14.5px; font-weight: 600; }
+
+.dash-question:hover .dash-question__who { text-decoration: underline; }
+
+.dash-question__group { color: var(--mobile-muted); font-weight: 500; }
+
+.dash-question__text { color: var(--mobile-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.dash-question__lab {
+    max-width: 160px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: var(--mobile-info-surface);
+    color: #9CC9FF;
+    font-size: 12.5px;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-question__time { color: var(--mobile-muted); font-size: 12.5px; white-space: nowrap; }
+
+.dash-card a:focus-visible { outline: 2px solid var(--mobile-accent); outline-offset: 2px; border-radius: 6px; }
+
+@media (max-width: 1199.98px) {
+    .dash-next { grid-template-columns: minmax(0, 1fr); }
+    .dash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dash-question { grid-template-columns: 36px minmax(0, 1fr) auto; }
+    .dash-question__lab { display: none; }
+}
+
+@media (max-width: 767.98px) {
+    .dash-hub__row { flex-direction: column; align-items: stretch; }
+    .dash-hub__cta, .dash-hub__done { width: 100%; }
+    .dash-next__action.hero-panel__primary { width: 100%; min-height: 48px; }
+    .dash-next__action.hero-panel__secondary { min-height: 44px; }
+    .dash-stat { min-height: 0; }
+    .dash-deadline, .dash-question { min-height: 60px; }
+}
+
+@media (max-width: 380px) {
+    .dash-stats { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Телефон (макет m02): подробности — только у первого дела, остальные компактные */
+@media (max-width: 767.98px) {
+    .dash-next__card:not(:first-child) .dash-next__detail { display: none; }
+}

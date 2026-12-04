@@ -24,6 +24,12 @@
     min-height: 38px;
 }
 
+.csel-trigger:focus-visible {
+    border-color: #1D9BF0;
+    outline: 2px solid #1D9BF0;
+    outline-offset: 2px;
+}
+
 .csel-trigger:hover:not(:disabled),
 .csel-trigger--open {
     border-color: #1D9BF0;
@@ -92,6 +98,12 @@
     background: #243044;
 }
 
+.csel-item--focused {
+    background: #243044;
+    /* Активный вариант виден и без цвета: полоса слева */
+    box-shadow: inset 3px 0 0 #1D9BF0;
+}
+
 .csel-item--active {
     background: rgba(29, 155, 240, 0.15);
     color: #60A5FA;
@@ -116,4 +128,30 @@
     border-top: 1px solid #2D3748;
     margin-top: 2px;
     pointer-events: none;
+}
+
+/* Телефон и планшет: цели нажатия не меньше 44 px */
+@media (max-width: 767px), (pointer: coarse) {
+    .csel-trigger,
+    .csel-item {
+        min-height: 44px;
+    }
+
+    .csel-item {
+        height: auto;
+        padding-top: 12px;
+        padding-bottom: 12px;
+    }
+
+    .csel-dropdown {
+        max-height: calc(6 * 44px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .csel-trigger,
+    .csel-chevron,
+    .csel-item {
+        transition: none;
+    }
 }

@@ -1,33 +1,24 @@
-import { Skeleton, SkeletonRegion, TableSkeleton } from '../../components/Skeleton/Skeleton';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Skeleton, SkeletonRegion } from '../../components/Skeleton/Skeleton';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
+import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
+import { ConfirmDialog } from '../../components/Dialog/ConfirmDialog';
+import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import CustomSelect from '../../components/CustomSelect/CustomSelect';
-import type { SelectOption } from '../../components/CustomSelect/CustomSelect';
+import { RowMenu } from '../../components/RowMenu/RowMenu';
+import { requestPasswordReset } from '../../features/auth/recoveryApi';
+import { fetchUsers, ROLE_FILTERS, type RoleCounts, type RoleFilter, type UserRow, type UsersListPage } from '../../features/users/usersApi';
+import { UsersTableSkeleton } from './UsersSkeleton';
 import './UsersPage.css';
 
 type UserRoleStr = 'student' | 'teacher' | 'admin' | 'superadmin';
-
-interface UserRecord {
-    id: string;
-    fullName: string;
-    email: string;
-    role: number; // 0=student,1=teacher,2=admin,3=superadmin
-    isActive?: boolean;
-}
 
 interface CreateForm {
     fullName: string;
     email: string;
     password: string;
     role: number;
-}
-
-interface ImportResult {
-    fullName: string;
-    email: string;
-    password?: string;
-    success: boolean;
-    error?: { code: string; message: string };
 }
 
 interface GroupListItem {
@@ -49,7 +40,68 @@ const ROLE_CLASS: Record<number, UserRoleStr> = {
     3: 'superadmin',
 };
 
-const PAGE_SIZE = 15;
+/** Страница пользователей с сервера (EXTRA-PERF): список больше не грузится целиком */
+export const PAGE_SIZE = 15;
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** Тексты экрана (макет m07). */
+const TEXT = {
+    title: 'Пользователи',
+    loadError: 'Не удалось загрузить пользователей. Проверьте соединение и попробуйте ещё раз.',
+    tabs: { all: 'Все', student: 'Студенты', teacher: 'Преподаватели', admin: 'Админы' } as Record<RoleFilter, string>,
+    tabsLabel: 'Роль',
+    import: 'Импорт студентов',
+    add: 'Добавить пользователя',
+    search: 'Имя или почта',
+    allGroups: 'Все группы',
+    groupLabel: 'Группа',
+    columns: ['Пользователь', 'Роль', 'Группа', 'Статус', ''],
+    blocked: 'Заблокирован',
+    mustChange: 'Сменит пароль при входе',
+    active: 'Активен',
+    edit: 'Изменить',
+    actions: (name: string) => `Действия: ${name}`,
+    block: 'Заблокировать',
+    unblock: 'Разблокировать',
+    sendReset: 'Отправить ссылку для сброса пароля',
+    remove: 'Удалить',
+    emptyFiltered: 'Никого не нашли. Измените поиск или фильтры.',
+    empty: 'Пользователей пока нет. Добавьте первого или импортируйте группу.',
+    resetFilters: 'Сбросить фильтры',
+    shown: (shown: number, total: number) => `Показано ${shown} из ${total}`,
+    page: (page: number, pages: number) => `Страница ${page} из ${pages}`,
+    prev: 'Предыдущая страница',
+    next: 'Следующая страница',
+    deleteTitle: 'Удалить пользователя?',
+    deleteText: (name: string) => `Учётная запись «${name}» будет удалена, все её сессии закроются. Отчёты, оценки и вопросы студента удалятся вместе с ней. Если человек просто ушёл, лучше заблокировать. Отменить удаление нельзя.`,
+    blockTitle: 'Заблокировать пользователя?',
+    blockText: (name: string) => `«${name}» не сможет войти, открытые сессии закроются. Работы и оценки сохранятся, разблокировать можно в любой момент.`,
+    unblockTitle: 'Разблокировать пользователя?',
+    unblockText: (name: string) => `«${name}» снова сможет войти со своим паролем.`,
+    resetTitle: 'Отправить ссылку для сброса пароля?',
+    resetText: (email: string) => `Письмо со ссылкой придёт на ${email}. Ссылка действует 30 минут; если адрес не подтверждён, письмо не отправится.`,
+    resetSent: (email: string) => `Ссылка для сброса пароля отправлена на ${email}`,
+    actionFailed: {
+        delete: 'Не удалось удалить пользователя. Проверьте соединение и попробуйте снова.',
+        block: 'Не удалось заблокировать пользователя. Проверьте соединение и попробуйте снова.',
+        unblock: 'Не удалось разблокировать пользователя. Проверьте соединение и попробуйте снова.',
+        reset: 'Не удалось отправить ссылку. Проверьте соединение и попробуйте снова.',
+    },
+} as const;
+
+type PendingAction = { kind: 'delete' | 'block' | 'unblock' | 'reset'; user: UserRow };
+
+interface UsersResult {
+    key: string;
+    data: UsersListPage | null;
+    error: ApiErrorInfo | null;
+}
+
+const roleOf = (value: string | null): RoleFilter =>
+    (ROLE_FILTERS as string[]).includes(value ?? '') ? value as RoleFilter : 'all';
+
+const tabCount = (filter: RoleFilter, counts: RoleCounts | undefined) =>
+    !counts ? null : filter === 'all' ? counts.student + counts.teacher + counts.admin : counts[filter];
 
 const CopyButton: React.FC<{ text: string }> = ({ text }) => {
     const [copied, setCopied] = useState(false);
@@ -73,76 +125,91 @@ const CopyButton: React.FC<{ text: string }> = ({ text }) => {
 };
 
 export const UsersPage: React.FC = () => {
-    const [users, setUsers] = useState<UserRecord[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [search, setSearch] = useState('');
-    const [page, setPage] = useState(1);
+    // Фильтры и страница — в адресе: ссылкой можно поделиться, «Назад» возвращает к тому же списку
+    const [searchParams, setSearchParams] = useSearchParams();
+    const role = roleOf(searchParams.get('role'));
+    const groupId = searchParams.get('group') ?? '';
+    const query = searchParams.get('q') ?? '';
+    const page = Math.max(1, Number(searchParams.get('page')) || 1);
+    const [search, setSearch] = useState(query);
+    const [reload, setReload] = useState(0);
+    const [result, setResult] = useState<UsersResult | null>(null);
+
+    const updateParams = (changes: Record<string, string | null>) => {
+        const next = new URLSearchParams(searchParams);
+        for (const [key, value] of Object.entries(changes)) {
+            if (value) next.set(key, value); else next.delete(key);
+        }
+        setSearchParams(next, { replace: true });
+    };
 
     const [showCreate, setShowCreate] = useState(false);
     const [form, setForm] = useState<CreateForm>({ fullName: '', email: '', password: '', role: 0 });
     const [creating, setCreating] = useState(false);
     const [createError, setCreateError] = useState<string | null>(null);
 
-    const [importResults, setImportResults] = useState<ImportResult[] | null>(null);
-    const [importing, setImporting] = useState(false);
-    const [importError, setImportError] = useState<string | null>(null);
-
-    const [editUser, setEditUser] = useState<UserRecord | null>(null);
+    const [editUser, setEditUser] = useState<UserRow | null>(null);
     const [editForm, setEditForm] = useState({ fullName: '', email: '', role: 0, isActive: true });
     const [editPassword, setEditPassword] = useState('');
     const [savingEdit, setSavingEdit] = useState(false);
     const [editError, setEditError] = useState<string | null>(null);
-
-    // Group selection for import
-    const [groups, setGroups] = useState<GroupListItem[]>([]);
-    const [groupsLoading, setGroupsLoading] = useState(true);
     const [editLoading, setEditLoading] = useState(false);
     const editRequest = useRef(0);
-    const [selectedGroupId, setSelectedGroupId] = useState<string>('');
-    const [showNewGroupInput, setShowNewGroupInput] = useState(false);
-    const [newGroupName, setNewGroupName] = useState('');
-    const [creatingGroup, setCreatingGroup] = useState(false);
-    const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const fetchUsers = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const res = await axiosInstance.get<UserRecord[]>('/public/api/v1/user/get-all');
-            setUsers(res.data);
-        } catch (e: unknown) {
-            const err = e as { response?: { data?: { message?: string } } };
-            setError(err?.response?.data?.message || 'Не удалось загрузить пользователей');
-        } finally {
-            setLoading(false);
-        }
+    const [groups, setGroups] = useState<GroupListItem[]>([]);
+    const [groupsLoading, setGroupsLoading] = useState(true);
+
+    const [pending, setPending] = useState<PendingAction | null>(null);
+    const [acting, setActing] = useState(false);
+    const [actionError, setActionError] = useState<ApiErrorInfo | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
+
+    // Поиск уходит на сервер после паузы в наборе и начинает список с первой страницы
+    useEffect(() => {
+        const next = search.trim();
+        if (next === query) return;
+        const timer = setTimeout(() => {
+            const params = new URLSearchParams(searchParams);
+            if (next) params.set('q', next); else params.delete('q');
+            params.delete('page');
+            setSearchParams(params, { replace: true });
+        }, SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [search, query, searchParams, setSearchParams]);
+
+    // Страница с сервера; устаревший ответ (смена фильтра или страницы) отменяется
+    const requestKey = `${page}|${role}|${groupId}|${query}|${reload}`;
+    useEffect(() => {
+        const controller = new AbortController();
+        fetchUsers({ page, pageSize: PAGE_SIZE, role, groupId, search: query }, controller.signal)
+            .then(data => setResult({ key: requestKey, data, error: null }))
+            .catch((error: unknown) => {
+                if (controller.signal.aborted) return;
+                const info = parseApiError(error, { fallback: TEXT.loadError });
+                setResult(prev => ({ key: requestKey, data: prev?.data ?? null, error: info }));
+            });
+        return () => controller.abort();
+    }, [requestKey, page, role, groupId, query]);
+
+    const loading = result?.key !== requestKey;
+    const data = result?.data ?? null;
+    const users = data?.items ?? [];
+    const totalCount = data?.totalCount ?? 0;
+    const error = loading ? null : result?.error ?? null;
+    const refreshUsers = () => setReload(r => r + 1);
+    const filtered = role !== 'all' || !!groupId || !!query;
+
+    useEffect(() => {
+        const controller = new AbortController();
+        axiosInstance.get<GroupListItem[]>('/public/api/v1/admin/groups', { signal: controller.signal })
+            .then(res => setGroups(res.data))
+            .catch(() => { /* фильтр групп необязателен: без него список работает */ })
+            .finally(() => { if (!controller.signal.aborted) setGroupsLoading(false); });
+        return () => controller.abort();
     }, []);
 
-    const fetchGroups = useCallback(async () => {
-        try {
-            const res = await axiosInstance.get<GroupListItem[]>('/public/api/v1/admin/groups');
-            setGroups(res.data);
-        } catch {
-            // non-critical
-        }
-    }, []);
-
-    useEffect(() => { fetchUsers(); }, [fetchUsers]);
-    useEffect(() => { fetchGroups().finally(() => setGroupsLoading(false)); }, [fetchGroups]);
-
-    // Reset to page 1 whenever search changes
-    useEffect(() => { setPage(1); }, [search]);
-
-    const filtered = users
-        .filter(u =>
-            u.fullName?.toLowerCase().includes(search.toLowerCase()) ||
-            u.email?.toLowerCase().includes(search.toLowerCase())
-        )
-        .sort((a, b) => b.role - a.role); // superadmin→admin→teacher→student
-
-    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-    const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+    const setPage = (next: number) => updateParams({ page: next > 1 ? String(next) : null });
 
     const handleCreate = async () => {
         if (!form.fullName.trim() || !form.email.trim() || !form.password.trim()) return;
@@ -157,7 +224,7 @@ export const UsersPage: React.FC = () => {
             });
             setShowCreate(false);
             setForm({ fullName: '', email: '', password: '', role: 0 });
-            await fetchUsers();
+            refreshUsers();
         } catch (e: unknown) {
             const err = e as { response?: { data?: { message?: string } } };
             setCreateError(err?.response?.data?.message || 'Не удалось создать пользователя');
@@ -166,18 +233,45 @@ export const UsersPage: React.FC = () => {
         }
     };
 
-    const handleDelete = async (id: string, name: string) => {
-        if (!confirm(`Удалить пользователя «${name}»?`)) return;
+    const openAction = (kind: PendingAction['kind'], user: UserRow) => {
+        setActionError(null);
+        setNotice(null);
+        setPending({ kind, user });
+    };
+
+    // Опасные и заметные действия строки — только через подтверждение (А7)
+    const confirmAction = async () => {
+        if (!pending || acting) return;
+        const { kind, user } = pending;
+        setActing(true);
+        setActionError(null);
         try {
-            await axiosInstance.delete(`/public/api/v1/user/delete/${id}`);
-            setUsers(prev => prev.filter(u => u.id !== id));
-        } catch (e: unknown) {
-            const err = e as { response?: { data?: { message?: string } } };
-            alert(err?.response?.data?.message || 'Не удалось удалить пользователя');
+            if (kind === 'delete') {
+                await axiosInstance.delete(`/public/api/v1/user/delete/${user.id}`);
+                if (users.length === 1 && page > 1) setPage(page - 1); else refreshUsers();
+            } else if (kind === 'reset') {
+                await requestPasswordReset(user.email);
+                setNotice(TEXT.resetSent(user.email));
+            } else {
+                await axiosInstance.put(`/public/api/v1/user/update/${user.id}`, {
+                    fullName: user.fullName,
+                    email: user.email,
+                    role: user.role,
+                    isActive: kind === 'unblock',
+                    password: null,
+                    mustChangePassword: user.mustChangePassword,
+                });
+                refreshUsers();
+            }
+            setPending(null);
+        } catch (err) {
+            setActionError(parseApiError(err, { fallback: TEXT.actionFailed[kind] }));
+        } finally {
+            setActing(false);
         }
     };
 
-    const openEdit = async (u: UserRecord) => {
+    const openEdit = async (u: UserRow) => {
         const request = ++editRequest.current;
         setEditUser(u);
         setEditLoading(true);
@@ -202,9 +296,8 @@ export const UsersPage: React.FC = () => {
 
     const generatePassword = () => {
         const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-        let p = '';
-        for (let i = 0; i < 10; i++) p += chars[Math.floor(Math.random() * chars.length)];
-        setEditPassword(p);
+        const values = crypto.getRandomValues(new Uint32Array(12));
+        setEditPassword(Array.from(values, value => chars[value % chars.length]).join(''));
     };
 
     const handleSaveEdit = async () => {
@@ -222,7 +315,7 @@ export const UsersPage: React.FC = () => {
                 mustChangePassword: editPassword ? true : false,
             });
             setEditUser(null);
-            await fetchUsers();
+            refreshUsers();
         } catch (e: unknown) {
             const err = e as { response?: { data?: { message?: string } } };
             setEditError(err?.response?.data?.message || 'Не удалось сохранить изменения');
@@ -231,148 +324,88 @@ export const UsersPage: React.FC = () => {
         }
     };
 
-    const exportImportCsv = () => {
-        if (!importResults) return;
-        const rows = importResults
-            .filter(r => r.success && r.password)
-            .map(r => `"${r.fullName}";"${r.email}";"${r.password}"`);
-        const csv = ['"ФИО";"Email";"Пароль"', ...rows].join('\r\n');
-        const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'credentials.csv';
-        a.click();
-        URL.revokeObjectURL(url);
-    };
-
-    const printImport = () => {
-        if (!importResults) return;
-        const rows = importResults
-            .filter(r => r.success && r.password)
-            .map(r => `<tr><td>${r.fullName}</td><td>${r.email}</td><td>${r.password}</td></tr>`)
-            .join('');
-        const w = window.open('', '_blank');
-        if (!w) return;
-        w.document.write(`<html><head><title>Доступы</title></head><body>
-            <table border="1" cellpadding="6" style="border-collapse:collapse">
-            <tr><th>ФИО</th><th>Email</th><th>Пароль</th></tr>${rows}</table>
-            <script>window.print()</script></body></html>`);
-        w.document.close();
-    };
-
-    const handleGroupSelectChange = (val: string) => {
-        if (val === '__new__') {
-            setShowNewGroupInput(true);
-            setSelectedGroupId('');
-        } else {
-            setShowNewGroupInput(false);
-            setSelectedGroupId(val);
-        }
-    };
-
-    const handleCreateGroup = async () => {
-        if (!newGroupName.trim()) return;
-        setCreatingGroup(true);
-        try {
-            const res = await axiosInstance.post<{ id: string }>('/public/api/v1/admin/groups', { name: newGroupName.trim() });
-            await fetchGroups();
-            setSelectedGroupId(res.data.id);
-            setShowNewGroupInput(false);
-            setNewGroupName('');
-        } catch (e: unknown) {
-            const err = e as { response?: { data?: { message?: string } } };
-            alert(err?.response?.data?.message || 'Не удалось создать группу');
-        } finally {
-            setCreatingGroup(false);
-        }
-    };
-
-    const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        setImporting(true);
-        setImportError(null);
-        setImportResults(null);
-        try {
-            const formData = new FormData();
-            formData.append('file', file);
-            if (selectedGroupId) {
-                formData.append('groupId', selectedGroupId);
-            }
-            const res = await axiosInstance.post<{ imported: ImportResult[] }>(
-                '/public/api/v1/user/bulk-import',
-                formData,
-                { headers: { 'Content-Type': 'multipart/form-data' } }
-            );
-            setImportResults(res.data.imported);
-            await fetchUsers();
-        } catch (e: unknown) {
-            const err = e as { response?: { data?: { message?: string } } };
-            setImportError(err?.response?.data?.message || 'Ошибка импорта');
-        } finally {
-            setImporting(false);
-            e.target.value = '';
-        }
-    };
+    const dialog = pending && {
+        delete: { title: TEXT.deleteTitle, text: TEXT.deleteText(pending.user.fullName), confirm: TEXT.remove, busy: 'Удаляем…', danger: true },
+        block: { title: TEXT.blockTitle, text: TEXT.blockText(pending.user.fullName), confirm: TEXT.block, busy: 'Блокируем…', danger: true },
+        unblock: { title: TEXT.unblockTitle, text: TEXT.unblockText(pending.user.fullName), confirm: TEXT.unblock, busy: 'Сохраняем…', danger: false },
+        reset: { title: TEXT.resetTitle, text: TEXT.resetText(pending.user.email), confirm: 'Отправить', busy: 'Отправляем…', danger: false },
+    }[pending.kind];
 
     return (
         <div className="users-page">
-            <div className="users-header users-header--end">
-                <button className="users-btn-primary" onClick={() => setShowCreate(true)}>
-                    + Создать пользователя
-                </button>
+            <div className="users-toolbar">
+                <div className="users-tabs" role="group" aria-label={TEXT.tabsLabel}>
+                    {ROLE_FILTERS.map(filter => {
+                        const count = tabCount(filter, data?.roleCounts);
+                        return (
+                            <button key={filter} type="button" className="users-tab" aria-pressed={role === filter}
+                                onClick={() => updateParams({ role: filter === 'all' ? null : filter, page: null })}>
+                                {TEXT.tabs[filter]}
+                                {count !== null && <span className="users-tab__count">{count}</span>}
+                            </button>
+                        );
+                    })}
+                </div>
+                <div className="users-toolbar__actions">
+                    <Link className="users-btn-secondary users-btn-link"
+                        to={groupId ? `/users/import?group=${encodeURIComponent(groupId)}` : '/users/import'}>{TEXT.import}</Link>
+                    <button type="button" className="users-btn-primary" onClick={() => setShowCreate(true)}>{TEXT.add}</button>
+                </div>
             </div>
 
-            {error && <div className="users-error">{error}</div>}
+            <div className="users-filters">
+                <label className="users-search-field">
+                    <span className="users-sr-only">{TEXT.search}</span>
+                    <input className="users-search" type="search" placeholder={TEXT.search} value={search}
+                        onChange={e => setSearch(e.target.value)} />
+                </label>
+                <CustomSelect className="users-group-filter" aria-label={TEXT.groupLabel} loading={groupsLoading}
+                    value={groupId} onChange={value => updateParams({ group: value || null, page: null })}
+                    options={[{ value: '', label: TEXT.allGroups }, ...groups.map(g => ({ value: g.id, label: g.name }))]} />
+            </div>
 
-            <input
-                className="users-search"
-                type="text"
-                placeholder="Поиск по имени или email..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-            />
+            {notice && <p className="users-notice" role="status">{notice}</p>}
+            {error && <ErrorBanner className="users-error-banner" error={error} onRetry={refreshUsers} />}
 
             {loading ? (
-                <TableSkeleton columns={4} rows={paginated.length || 10} tableClassName="users-table" cardClassName="users-table-card" />
+                <UsersTableSkeleton rows={users.length || PAGE_SIZE} />
             ) : (
                 <>
-                    <div className="users-table-card">
-                        <table className="users-table">
+                    <div className="users-table-card users-table-card--menu">
+                        <table className="users-table users-table--m07">
                             <thead>
-                                <tr>
-                                    <th>ФИО</th>
-                                    <th>Email</th>
-                                    <th>Роль</th>
-                                    <th></th>
-                                </tr>
+                                <tr>{TEXT.columns.map((title, i) => <th key={i} scope="col">{title || <span className="users-sr-only">Действия</span>}</th>)}</tr>
                             </thead>
                             <tbody>
-                                {paginated.map(u => (
+                                {users.map(u => (
                                     <tr key={u.id}>
-                                        <td>{u.fullName}</td>
-                                        <td>{u.email}</td>
+                                        <td>
+                                            <span className="users-person__name">{u.fullName}</span>
+                                            <span className="users-person__email">{u.email}</span>
+                                        </td>
                                         <td>
                                             <span className={`users-role-badge users-role-badge--${ROLE_CLASS[u.role] ?? 'student'}`}>
                                                 {ROLE_LABELS[u.role] ?? 'Студент'}
                                             </span>
                                         </td>
+                                        <td className="users-groups">{u.groupNames.length ? u.groupNames.join(', ') : '—'}</td>
+                                        <td>
+                                            {!u.isActive ? <span className="users-state users-state--blocked">{TEXT.blocked}</span>
+                                                : u.mustChangePassword ? <span className="users-state users-state--pending">{TEXT.mustChange}</span>
+                                                    : <span className="users-state">{TEXT.active}</span>}
+                                        </td>
                                         <td>
                                             {u.role !== 3 && (
                                                 <div className="users-row-actions">
-                                                    <button
-                                                        className="users-btn-secondary"
-                                                        onClick={() => openEdit(u)}
-                                                    >
-                                                        Редактировать
-                                                    </button>
-                                                    <button
-                                                        className="users-btn-danger"
-                                                        onClick={() => handleDelete(u.id, u.fullName)}
-                                                    >
-                                                        Удалить
-                                                    </button>
+                                                    <button type="button" className="users-btn-secondary" onClick={() => void openEdit(u)}
+                                                        aria-label={`${TEXT.edit}: ${u.fullName}`}>{TEXT.edit}</button>
+                                                    <RowMenu label={TEXT.actions(u.fullName)} items={[
+                                                        u.isActive
+                                                            ? { label: TEXT.block, onSelect: () => openAction('block', u) }
+                                                            : { label: TEXT.unblock, onSelect: () => openAction('unblock', u) },
+                                                        { label: TEXT.sendReset, onSelect: () => openAction('reset', u), disabled: !u.isActive },
+                                                        { label: TEXT.remove, onSelect: () => openAction('delete', u), danger: true },
+                                                    ]} />
                                                 </div>
                                             )}
                                         </td>
@@ -380,34 +413,26 @@ export const UsersPage: React.FC = () => {
                                 ))}
                             </tbody>
                         </table>
-                        {filtered.length === 0 && (
+                        {users.length === 0 && !error && (
                             <div className="users-empty">
-                                {search ? 'Пользователи не найдены' : 'Нет пользователей'}
+                                <p>{filtered ? TEXT.emptyFiltered : TEXT.empty}</p>
+                                {filtered && <button type="button" className="users-btn-secondary"
+                                    onClick={() => { setSearch(''); setSearchParams(new URLSearchParams(), { replace: true }); }}>
+                                    {TEXT.resetFilters}</button>}
                             </div>
                         )}
                     </div>
 
-                    {totalPages > 1 && (
+                    {totalCount > 0 && (
                         <div className="users-pagination">
-                            <button
-                                className="users-pagination-btn users-pagination-btn--arrow"
-                                onClick={() => setPage(p => p - 1)}
-                                disabled={page === 1}
-                                title="Предыдущая страница"
-                            >
-                                ‹
-                            </button>
-                            <span className="users-pagination-info">
-                                {page} / {totalPages} &nbsp;·&nbsp; {filtered.length} пользователей
-                            </span>
-                            <button
-                                className="users-pagination-btn users-pagination-btn--arrow"
-                                onClick={() => setPage(p => p + 1)}
-                                disabled={page === totalPages}
-                                title="Следующая страница"
-                            >
-                                ›
-                            </button>
+                            <span className="users-pagination-info">{TEXT.shown(users.length, totalCount)}</span>
+                            {totalPages > 1 && <div className="users-pagination-nav">
+                                <button type="button" className="users-pagination-btn users-pagination-btn--arrow"
+                                    onClick={() => setPage(page - 1)} disabled={page === 1} aria-label={TEXT.prev}>‹</button>
+                                <span className="users-pagination-info">{TEXT.page(page, totalPages)}</span>
+                                <button type="button" className="users-pagination-btn users-pagination-btn--arrow"
+                                    onClick={() => setPage(page + 1)} disabled={page >= totalPages} aria-label={TEXT.next}>›</button>
+                            </div>}
                         </div>
                     )}
                 </>
@@ -527,112 +552,11 @@ export const UsersPage: React.FC = () => {
                 </div>
             )}
 
-            <div className="users-import-section">
-                <h3 className="users-import-title">Массовый импорт студентов</h3>
-                <p className="users-import-desc">
-                    Загрузите RTF-файл со списком группы
-                </p>
-
-                <div className="users-import-group-wrapper">
-                <p className="users-import-group-subtitle">Выберите группу</p>
-                <div className="users-import-group-row">
-                    <CustomSelect
-                        className="users-import-csel"
-                        loading={groupsLoading}
-                        value={showNewGroupInput ? '__new__' : selectedGroupId}
-                        onChange={handleGroupSelectChange}
-                        options={[
-                            { value: '', label: 'Без группы' },
-                            ...groups.map<SelectOption>(g => ({ value: g.id, label: g.name, group: 'Группы' })),
-                            { value: '__new__', label: '+ Создать новую группу', isAction: true },
-                        ]}
-                    />
-
-                    {showNewGroupInput && (
-                        <>
-                            <input
-                                className="users-import-group-input"
-                                placeholder="Название группы"
-                                value={newGroupName}
-                                onChange={e => setNewGroupName(e.target.value)}
-                                onKeyDown={e => { if (e.key === 'Enter') handleCreateGroup(); }}
-                                autoFocus
-                            />
-                            <button
-                                className="users-btn-primary"
-                                onClick={handleCreateGroup}
-                                disabled={creatingGroup || !newGroupName.trim()}
-                            >
-                                {creatingGroup ? '...' : 'Создать'}
-                            </button>
-                            <button
-                                className="users-btn-secondary"
-                                onClick={() => { setShowNewGroupInput(false); setNewGroupName(''); }}
-                            >
-                                Отмена
-                            </button>
-                        </>
-                    )}
-                </div>
-                </div>
-
-                <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".rtf"
-                    onChange={handleFileImport}
-                    disabled={importing}
-                    style={{ display: 'none' }}
-                />
-                <button
-                    className={`users-import-file-btn${importing ? ' users-import-file-btn--loading' : ''}`}
-                    onClick={() => !importing && fileInputRef.current?.click()}
-                    disabled={importing}
-                >
-                    {importing ? (
-                        <>
-                            <span className="users-import-spinner" />
-                            Загружаем...
-                        </>
-                    ) : (
-                        <>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                                <polyline points="17 8 12 3 7 8"/>
-                                <line x1="12" y1="3" x2="12" y2="15"/>
-                            </svg>
-                            Выбрать RTF-файл
-                        </>
-                    )}
-                </button>
-                {importError && <div className="users-error">{importError}</div>}
-                {importResults && (
-                    <div className="users-import-result">
-                        <div className="users-import-result-title">
-                            Результат: {importResults.filter(r => r.success).length} создано,{' '}
-                            {importResults.filter(r => !r.success).length} ошибок
-                        </div>
-                        {importResults.some(r => r.success && r.password) && (
-                            <div className="users-import-export">
-                                <button className="users-btn-secondary" onClick={exportImportCsv}>Скачать CSV</button>
-                                <button className="users-btn-secondary" onClick={printImport}>Печать</button>
-                            </div>
-                        )}
-                        {importResults.map((r, i) => (
-                            <div key={i} className={`users-import-row users-import-row--${r.success ? 'ok' : 'err'}`}>
-                                {r.success ? '✓' : '✗'} {r.fullName} — {r.email}
-                                {r.success && r.password && (
-                                    <span className="users-import-password">
-                                        пароль: <code className="users-import-password__code">{r.password}</code>
-                                        <CopyButton text={r.password} />
-                                    </span>
-                                )}
-                                {!r.success && r.error && <span> — {r.error.message}</span>}
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
+            {pending && dialog && (
+                <ConfirmDialog title={dialog.title} danger={dialog.danger} busy={acting} error={actionError}
+                    description={dialog.text} confirmLabel={dialog.confirm} busyLabel={dialog.busy}
+                    onConfirm={() => void confirmAction()} onCancel={() => setPending(null)} />
+            )}
         </div>
     );
 };

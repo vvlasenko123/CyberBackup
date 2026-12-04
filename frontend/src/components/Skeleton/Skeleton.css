@@ -1,15 +1,47 @@
+:root {
+    /* Скелетон на тёмных панелях (#1E1F25, #20252b): основа заметна, блик — мягкий */
+    --skeleton-base: rgba(148, 163, 184, 0.16);
+    --skeleton-highlight: rgba(226, 232, 240, 0.14);
+    --skeleton-duration: 1.6s;
+}
+
 .skeleton {
+    position: relative;
     display: inline-block;
     vertical-align: middle;
     max-width: 100%;
     flex-shrink: 0;
+    overflow: hidden;
     border-radius: 6px;
-    background: rgba(148, 163, 184, 0.13);
-    animation: skeleton-pulse 1.6s ease-in-out infinite;
+    background: var(--skeleton-base);
+    /* Блик не выходит за скруглённые углы в Safari */
+    isolation: isolate;
+}
+
+/* Shimmer: двигается только transform псевдоэлемента — анимация идёт на композиторе, без перерисовки */
+.skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, var(--skeleton-highlight) 50%, transparent 100%);
+    transform: translateX(-100%);
+    animation: skeleton-shimmer var(--skeleton-duration) ease-in-out infinite;
+}
+
+/* Заглушка строки текста внутри настоящего текстового блока: ниже его line-height,
+   поэтому высоту строки задаёт шрифт блока — как у итогового текста */
+.skeleton--text {
+    height: 0.85em;
+    vertical-align: -0.1em;
 }
 
 .skeleton-region {
     min-width: 0;
+}
+
+/* Заглушка, заполняющая полосу прогресса фиксированной высоты: блочная, без строки текста вокруг */
+.skeleton-fill {
+    display: block;
 }
 
 .skeleton-region>[aria-hidden] {
@@ -88,39 +120,32 @@
     border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.skeleton-stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-}
-
-.skeleton-region.prog-stats,
-.skeleton-region.stmt-stats {
-    display: block;
-}
-
 .skeleton-region .skeleton-list-item {
     cursor: default;
     pointer-events: none;
 }
 
-.skeleton-calendar {
-    grid-column: 1 / -1;
-}
-
-.skeleton-calendar-grid {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-}
-
-@keyframes skeleton-pulse {
-    50% {
-        opacity: 0.45;
+@keyframes skeleton-shimmer {
+    100% {
+        transform: translateX(100%);
     }
 }
 
+/* Без движения: остаётся статичная заглушка той же формы */
 @media (prefers-reduced-motion: reduce) {
-    .skeleton {
+    .skeleton::after {
+        content: none;
         animation: none;
+    }
+}
+
+/* Режим высокой контрастности Windows: фон заменяется системным, форма видна по рамке */
+@media (forced-colors: active) {
+    .skeleton {
+        border: 1px solid GrayText;
+    }
+
+    .skeleton::after {
+        content: none;
     }
 }

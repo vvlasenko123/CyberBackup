@@ -182,3 +182,104 @@
     opacity: 0.55;
     cursor: not-allowed;
 }
+
+/* Сбой загрузки: календарь остаётся на месте, над ним — что случилось и «Повторить» */
+.cal-error-banner {
+    margin-bottom: 14px;
+}
+
+/* ── Скелетон (CalendarSkeleton.tsx) ─────────────────────── */
+/* Кнопка шапки до загрузки чанка: размер настоящей, без действия */
+.cal-control--skeleton {
+    display: inline-block;
+    /* как у кнопки: min-height и padding считаются внутри рамки */
+    box-sizing: border-box;
+    white-space: nowrap;
+    opacity: 0.45;
+    cursor: default;
+    pointer-events: none;
+}
+
+/* ── Сроки сдачи (С11, макет m14) ───────────────────────── */
+.cal-legend { align-items: center; }
+
+.cal-legend__dot--deadline { border-radius: 2px; }
+
+.cal-legend__filter {
+    margin-left: auto;
+    min-height: 32px;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 8px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.82);
+    font: 500 13px var(--font-body);
+    cursor: pointer;
+}
+
+.cal-legend__filter[aria-pressed='true'] {
+    border-color: #FACC15;
+    background: rgba(250, 204, 21, 0.14);
+    color: #FDE68A;
+}
+
+.cal-legend__filter:focus-visible {
+    outline: 2px solid #1D9BF0;
+    outline-offset: 2px;
+}
+
+.cal-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 20px;
+    align-items: start;
+}
+
+.cal-layout__main { min-width: 0; }
+
+.cal-layout__aside {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.cal-nearest { padding: 20px 22px; }
+
+.cal-nearest__title {
+    font-size: 22px;
+    overflow-wrap: anywhere;
+}
+
+.cal-nearest__action { margin-top: 14px; }
+
+.cal-explain {
+    padding: 18px 20px;
+    border: 1px solid #2A3441;
+    border-radius: 16px;
+    background: #1A222C;
+}
+
+.cal-explain__title {
+    margin: 0 0 6px;
+    font-family: var(--font-heading);
+    font-size: 16px;
+    font-weight: 600;
+    color: #F1F5F9;
+}
+
+.cal-explain__text {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #A3AEC2;
+}
+
+@media (max-width: 1199.98px) {
+    .cal-layout { grid-template-columns: minmax(0, 1fr); }
+    .cal-layout__aside { order: -1; }
+    .cal-explain { display: none; }
+}
+
+@media (max-width: 767.98px) {
+    .cal-legend__filter { min-height: 44px; margin-left: 0; }
+}

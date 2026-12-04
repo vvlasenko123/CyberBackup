@@ -59,6 +59,7 @@
 }
 
 .trp-title {
+    overflow-wrap: anywhere;
     font-size: 24px;
     font-weight: 600;
     color: #fff;
@@ -142,9 +143,183 @@
 /* Layout */
 .trp-layout {
     display: grid;
-    grid-template-columns: 1fr 340px;
+    grid-template-columns: minmax(0, 1fr) 340px;
     gap: 24px;
     align-items: start;
+}
+
+.trp-main {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 0;
+}
+
+.trp-header-side {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.trp-next-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 18px;
+    border: 1px solid #1D4ED8;
+    border-radius: 10px;
+    background: rgba(29, 78, 216, 0.15);
+    color: #BFDBFE;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.trp-next-btn:hover:not(:disabled) {
+    background: rgba(29, 78, 216, 0.3);
+}
+
+.trp-next-btn:disabled {
+    border-color: #1F2937;
+    background: transparent;
+    color: #6B7280;
+    cursor: not-allowed;
+}
+
+.trp-review-next .trp-next-btn {
+    width: 100%;
+    justify-content: center;
+}
+
+/* Файл выбранной версии */
+.trp-viewer-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border: 1px solid #1F2937;
+    border-radius: 14px;
+    background: #111827;
+}
+
+.trp-viewer-toolbar {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.trp-viewer-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.trp-viewer-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+}
+
+.trp-viewer-file {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.trp-viewer-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.trp-viewer-actions .report-preview-button {
+    margin-right: 0;
+}
+
+.trp-download-error {
+    margin: 0;
+}
+
+.trp-breadcrumb-link:focus-visible,
+.trp-next-btn:focus-visible,
+.trp-download-btn:focus-visible,
+.trp-version-card:focus-visible,
+.trp-review-submit:focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+}
+
+@media (max-width: 1100px) {
+    .trp-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .trp-review-card {
+        position: static;
+    }
+}
+
+@media (max-width: 767px) {
+    .trp-header {
+        flex-direction: column;
+    }
+
+    .trp-header-side {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .trp-student-row {
+        flex-wrap: wrap;
+    }
+
+    .trp-viewer-card {
+        padding: 12px;
+    }
+
+    .trp-viewer-actions {
+        width: 100%;
+    }
+
+    .trp-viewer-actions > * {
+        flex: 1;
+        min-height: 44px;
+    }
+
+    .trp-review-input,
+    .trp-review-textarea {
+        font-size: 16px;
+    }
+
+    .trp-review-radio,
+    .trp-review-submit,
+    .trp-download-btn {
+        min-height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .trp-next-btn,
+    .trp-version-card,
+    .trp-review-radio,
+    .trp-review-submit,
+    .trp-download-btn {
+        transition: none;
+    }
 }
 
 .trp-section-title {
@@ -161,9 +336,13 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
 .trp-version-card {
+    width: 100%;
     background: #111827;
     border: 1px solid #1F2937;
     border-radius: 14px;
@@ -171,10 +350,21 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
 }
 
-.trp-version-card--latest {
+.trp-version-card:hover {
+    border-color: #334155;
+}
+
+.trp-version-card--selected,
+.trp-version-card--selected:hover {
     border-color: #1D4ED8;
+    background: #0F1B33;
 }
 
 .trp-version-header {
@@ -224,6 +414,7 @@
 }
 
 .trp-version-comment {
+    display: block;
     background: #0D1B2E;
     border: 1px solid #1E3A5F;
     border-radius: 8px;
@@ -239,6 +430,7 @@
 }
 
 .trp-version-comment-text {
+    display: block;
     font-size: 15px;
     color: #E2E8F0;
     margin: 4px 0 0 0;
@@ -247,6 +439,7 @@
 
 .trp-download-btn {
     align-self: flex-start;
+    min-height: 36px;
     background: #1F2937;
     border: none;
     border-radius: 8px;
@@ -325,8 +518,34 @@
     transition: all 0.15s;
 }
 
+/* Радиокнопка скрыта визуально, но остаётся доступной с клавиатуры и для чтения с экрана */
 .trp-review-radio input {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.trp-review-radio {
+    position: relative;
+}
+
+.trp-review-radio:focus-within {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+}
+
+.trp-review-fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.trp-review-fieldset legend {
+    padding: 0;
+    margin-bottom: 8px;
 }
 
 .trp-review-radio--active {
@@ -446,3 +665,154 @@
     border-radius: 14px;
     font-size: 14px;
 }
+
+.trp-review-field-error {
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--danger-text);
+}
+
+.trp-missing {
+    flex-direction: column;
+    gap: 12px;
+    text-align: center;
+}
+
+.trp-missing p {
+    margin: 0;
+}
+
+/* CB-18: попытки сдать чужой персональный флаг */
+.trp-foreign-flag {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding: 16px;
+    border: 1px solid rgba(248, 113, 113, 0.45);
+    border-radius: 12px;
+    background: rgba(127, 29, 29, 0.16);
+}
+
+.trp-foreign-flag-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #FECACA;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* Режим «Итог» (макет m16): итог в геройской панели, комментарий и история решений — обычными карточками */
+.trp-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    position: sticky;
+    top: 24px;
+}
+
+.trp-summary-hero { padding: 20px 22px; }
+
+.trp-summary-score {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 6px 0 4px;
+}
+
+.trp-summary-points {
+    font-family: var(--font-heading);
+    font-size: 44px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.trp-summary-max { font-size: 15px; color: rgba(255, 255, 255, 0.82); }
+
+.trp-summary-score--revision {
+    font-family: var(--font-heading);
+    font-size: 26px;
+    font-weight: 600;
+}
+
+.trp-summary-by { font-size: 14px; }
+
+.trp-summary-card {
+    background: #111827;
+    border: 1px solid #1F2937;
+    border-radius: 14px;
+    padding: 18px 20px;
+}
+
+.trp-summary-card-title {
+    margin: 0 0 10px;
+    font-family: var(--font-heading);
+    font-size: 17px;
+    font-weight: 600;
+    color: #F1F5F9;
+}
+
+.trp-summary-comment {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: #E2E8F0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.trp-summary-comment--empty { color: #8A94A6; }
+
+.trp-summary-note {
+    margin: 10px 0 0;
+    font-size: 14px;
+    color: #8A94A6;
+}
+
+.trp-summary-history {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+    color: #A3AEC2;
+}
+
+.trp-summary-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.trp-summary-actions .trp-next-btn { justify-content: center; width: 100%; }
+
+.trp-summary-back {
+    min-height: 44px;
+    border-radius: 12px;
+    border: 1px solid #2A3441;
+    background: transparent;
+    color: #E2E8F0;
+    font: 600 15px var(--font-body);
+    cursor: pointer;
+}
+
+.trp-summary-back:hover { background: #1F2937; }
+
+.trp-summary-back:focus-visible {
+    outline: 2px solid #1D9BF0;
+    outline-offset: 2px;
+}
+
+@media (max-width: 767.98px) {
+    .trp-summary { position: static; }
+    .trp-summary-actions { grid-template-columns: 1fr; }
+    .trp-summary-back { min-height: 48px; }
+}
+
+/* «Следующая работа» в одну строку рядом с «К очереди» */
+.trp-summary-actions { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
+.trp-summary-actions .trp-next-btn { white-space: nowrap; }

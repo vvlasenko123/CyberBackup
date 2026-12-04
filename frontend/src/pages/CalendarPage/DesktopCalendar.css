@@ -117,8 +117,11 @@
 
 .cal-event__text {
     flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    /* Одна строка с многоточием: ячейка с одним событием не растёт при узкой колонке */
+    white-space: nowrap;
 }
 
 .cal-event__delete {
@@ -130,4 +133,52 @@
     padding: 0 2px;
     font-size: 12px;
     opacity: 0.8;
+}
+/* Скелетон месяца (до загрузки DayPicker): те же высоты подписи, дней недели и ячеек */
+.cal-skeleton__caption {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 54px;
+    box-sizing: border-box;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    font-size: 14px;
+}
+
+.cal-skeleton__weekdays,
+.cal-skeleton__grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.cal-skeleton__weekdays span {
+    /* Высота строки дней недели у DayPicker (rdp-weekday) */
+    height: 33.5px;
+    box-sizing: border-box;
+    padding: 9px 0;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.35);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.desktop-calendar .cal-skeleton__cell:nth-child(7n) {
+    border-right: none;
+}
+
+/* Срок сдачи — ссылка на работу (С11) */
+.cal-event--deadline {
+    color: #FDE68A;
+    background: rgba(250, 204, 21, 0.1);
+    text-decoration: none;
+}
+
+.cal-event--deadline:hover { background: rgba(250, 204, 21, 0.18); }
+
+.cal-event--deadline:focus-visible {
+    outline: 2px solid #FACC15;
+    outline-offset: 1px;
 }

@@ -1,83 +1,150 @@
-import { screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { beforeEach, it, expect } from 'vitest';
+import { screen, within, waitFor } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { beforeEach, it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import LabCreatePage from './LabCreatePage';
 import { API, server } from '../../test/mocks/server';
 import { renderPage } from '../../test/render';
 
-it.each([true, false])('creates a laboratory with publication=%s and normalized payload', async publish => {
-    let body: unknown;
-    server.use(http.get(`${API}/public/api/v1/teacher/laboratories/blocks`, () => HttpResponse.json(['Сети'])),
-        http.post(`${API}/public/api/v1/teacher/laboratories`, async ({ request }) => {
-            body = await request.json(); return HttpResponse.json({ id: 'new' });
-        }));
-    renderPage(<LabCreatePage />);
-    const user = userEvent.setup();
-    expect(screen.getByRole('button', { name: 'Опубликовать' })).toBeDisabled();
-    await user.type(screen.getByPlaceholderText('SQL Workshop'), '  Новая работа  ');
-    await user.type(screen.getByPlaceholderText('Блок 1: Веб-безопасность'), 'Сети');
-    await user.type(screen.getByPlaceholderText('150'), '10');
-    await user.type(screen.getByPlaceholderText('Подробное описание для студентов...'), ' Задание ');
-    await user.click(screen.getByRole('button', { name: publish ? 'Опубликовать' : 'Сохранить как черновик' }));
-    expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/new');
-    expect(body).toMatchObject({
-        title: 'Новая работа', description: 'Задание', block: 'Сети', maxPoints: 10,
-        isPublished: publish, environmentUrl: null, credentials: null, deadlineAtUtc: null
-    });
+// Сценарии проходят форму целиком (много ввода): под параллельной нагрузкой 5 с по умолчанию не хватает
+vi.setConfig({ testTimeout: 20_000 });
+
+const labsApi = `${API}/public/api/v1/teacher/laboratories`;
+
+beforeEach(() => {
+    server.use(http.get(`${labsApi}/blocks`, () => HttpResponse.json(['Веб-безопасность'])),
+        http.get(`${API}/public/api/v1/teacher/groups`, () => HttpResponse.json([
+            { id: 'group-a', name: 'Группа А' }, { id: 'group-b', name: 'Группа Б' },
+        ])));
 });
 
-it('retains the form after a server failure and allows retry', async () => {
+const next = (user: UserEvent) => user.click(screen.getByRole('button', { name: /^Дальше/ }));
+
+async function fillBasics(user: UserEvent) {
+    await user.type(screen.getByLabelText(/^Название/), '  CSRF и подделка запросов  ');
+    await user.type(screen.getByLabelText(/^Блок/), 'Веб-безопасность');
+    await user.type(screen.getByLabelText(/^Максимум баллов/), '120');
+}
+
+it('walks the steps, checks each one, previews the student card and creates the work with hints (m12)', async () => {
+    let body: Record<string, unknown> | undefined;
+    server.use(http.post(labsApi, async ({ request }) => { body = await request.json() as Record<string, unknown>; return HttpResponse.json({ id: 'new' }); }));
+    renderPage(<LabCreatePage />, '/labs/create', '/labs/create?group=group-b');
+    const user = userEvent.setup({ delay: null });
+
+    // Шаг 1: пустые обязательные поля не пускают дальше и подсвечиваются
+    await next(user);
+    expect(screen.getByText('Проверьте отмеченные поля')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Название/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Введите название работы')).toBeInTheDocument();
+    expect(screen.getByText('Укажите блок, например «Веб-безопасность»')).toBeInTheDocument();
+    await fillBasics(user);
+    expect(screen.getByRole('complementary', { name: 'Глазами студента' })).toHaveTextContent('CSRF и подделка запросов');
+    await next(user);
+
+    // Шаг 2: задание обязательно, у подсказки — текст и штраф не больше максимума
+    expect(screen.getByRole('heading', { name: 'Содержание и подсказки' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Добавить подсказку' }));
+    await user.clear(screen.getByLabelText('Штраф, баллов'));
+    await user.type(screen.getByLabelText('Штраф, баллов'), '500');
+    await next(user);
+    expect(screen.getByText('Опишите задание: что студент должен сделать')).toBeInTheDocument();
+    expect(screen.getByText('Текст подсказки не может быть пустым')).toBeInTheDocument();
+    expect(screen.getByText('Штраф — целое число от 0 до максимума баллов')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Задание/), 'Найдите форму без токена');
+    await user.type(screen.getByLabelText(/^Текст/), 'Посмотрите на заголовок Origin');
+    await user.clear(screen.getByLabelText('Штраф, баллов'));
+    await user.type(screen.getByLabelText('Штраф, баллов'), '15');
+    await next(user);
+
+    // Шаг 3: флаг; шаг 4: группа из карточки группы уже выбрана
+    expect(screen.getByRole('heading', { name: 'Флаг' })).toBeInTheDocument();
+    await next(user);
+    expect(screen.getByRole('heading', { name: 'Кому назначить и до какого срока' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Опубликовать сразу после сохранения' })).toBeChecked();
+    await next(user);
+
+    // Шаг 5: та же карточка, что у студента, без возможности нажать
+    const preview = screen.getByRole('region', { name: 'Глазами студента' });
+    expect(within(preview).getByRole('heading', { name: 'CSRF и подделка запросов' })).toBeInTheDocument();
+    expect(within(preview).getByText('Подсказка 1')).toBeInTheDocument();
+    expect(preview.querySelector('[inert]')).toBeInTheDocument();
+    expect(screen.getByText('1 подсказка, платных 1')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Создать работу' }));
+    expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/new');
+    expect(body).toMatchObject({
+        title: 'CSRF и подделка запросов', block: 'Веб-безопасность', maxPoints: 120, description: 'Найдите форму без токена',
+        isPublished: true, groupIds: ['group-b'], environmentUrl: null, deadlineAtUtc: null,
+        hints: [{ id: null, orderNumber: 1, title: null, text: 'Посмотрите на заголовок Origin', penaltyPoints: 15 }],
+    });
+    // После создания черновик больше не предлагается
+    expect(localStorage.getItem('lab-wizard-draft:v1:new')).toBeNull();
+});
+
+it('saves a draft by itself, offers it back and never stores the flag', async () => {
+    const first = renderPage(<LabCreatePage />, '/labs/create', '/labs/create');
+    const user = userEvent.setup({ delay: null });
+    await fillBasics(user);
+    await next(user);
+    await user.type(screen.getByLabelText(/^Задание/), 'Черновое задание');
+    await next(user);
+    await user.click(screen.getByRole('checkbox', { name: 'Студенты сдают флаг' }));
+    await user.type(screen.getByRole('textbox', { name: 'Флаг' }), 'NEO{secret}');
+    expect(await screen.findByText(/Черновик сохранён автоматически/, {}, { timeout: 3000 })).toBeInTheDocument();
+    await waitFor(() => expect(localStorage.getItem('lab-wizard-draft:v1:new')).toContain('Черновое задание'));
+    expect(localStorage.getItem('lab-wizard-draft:v1:new')).not.toContain('NEO{secret}');
+    first.unmount();
+
+    renderPage(<LabCreatePage />, '/labs/create', '/labs/create');
+    expect(screen.getByText(/Есть несохранённый черновик/)).toHaveTextContent('Флаг в черновике не хранится');
+    await user.click(screen.getByRole('button', { name: 'Продолжить черновик' }));
+    expect(screen.getByRole('heading', { name: 'Флаг' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Флаг' })).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(screen.getByLabelText(/^Задание/)).toHaveValue('Черновое задание');
+});
+
+it('keeps everything after a failed save and saves on retry', async () => {
     let calls = 0;
-    server.use(http.get(`${API}/public/api/v1/teacher/laboratories/blocks`, () => HttpResponse.error()),
-        http.post(`${API}/public/api/v1/teacher/laboratories`, () => ++calls === 1
-            ? HttpResponse.json({ message: 'Название занято' }, { status: 409 }) : HttpResponse.json({ id: 'new' })));
-    renderPage(<LabCreatePage />);
-    const user = userEvent.setup();
-    for (const [placeholder, value] of [['SQL Workshop', 'Работа'], ['Блок 1: Веб-безопасность', 'Сети'], ['150', '10'], ['Подробное описание для студентов...', 'Описание']])
-        await user.type(screen.getByPlaceholderText(placeholder), value);
-    await user.click(screen.getByRole('button', { name: 'Опубликовать' }));
-    expect(await screen.findByText('Название занято')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('SQL Workshop')).toHaveValue('Работа');
-    await user.click(screen.getByRole('button', { name: 'Опубликовать' }));
+    server.use(http.post(labsApi, () => ++calls === 1
+        ? HttpResponse.json({ code: 'laboratory.title_required', message: 'Название обязательно', traceId: 't1' }, { status: 400 })
+        : HttpResponse.json({ id: 'new' })));
+    renderPage(<LabCreatePage />, '/labs/create', '/labs/create');
+    const user = userEvent.setup({ delay: null });
+    await fillBasics(user);
+    await next(user);
+    await user.type(screen.getByLabelText(/^Задание/), 'Задание');
+    await next(user); await next(user);
+    await user.click(screen.getByRole('checkbox', { name: 'Опубликовать сразу после сохранения' }));
+    await next(user);
+    await user.click(screen.getByRole('button', { name: 'Создать работу' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Код обращения: t1');
+    expect(screen.getByText('останется черновиком')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Создать работу' }));
     expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/new');
     expect(calls).toBe(2);
 });
 
-beforeEach(() => {
-    server.use(http.get(`${API}/public/api/v1/teacher/groups`, () => HttpResponse.json([
-        { id: 'group-a', name: 'Группа А' }, { id: 'group-b', name: 'Группа Б' }
-    ])));
-});
-
-it('defaults to all groups and sends multiple selected groups from one dropdown', async () => {
-    let body: unknown;
-    server.use(http.get(`${API}/public/api/v1/teacher/laboratories/blocks`, () => HttpResponse.json([])),
-        http.post(`${API}/public/api/v1/teacher/laboratories`, async ({ request }) => {
-            body = await request.json(); return HttpResponse.json({ id: 'new' });
-        }));
-    renderPage(<LabCreatePage />);
-    const user = userEvent.setup();
-    for (const [placeholder, value] of [['SQL Workshop', 'Работа'], ['Блок 1: Веб-безопасность', 'Сети'], ['150', '10'], ['Подробное описание для студентов...', 'Описание']])
-        await user.type(screen.getByPlaceholderText(placeholder), value);
-    await user.click(screen.getByText('Все группы', { selector: 'summary span' }));
-    expect(screen.getByRole('checkbox', { name: 'Все группы' })).toBeChecked();
-    await user.click(await screen.findByRole('checkbox', { name: 'Группа А' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Группа Б' }));
-    await user.click(screen.getByRole('button', { name: 'Опубликовать' }));
-    expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/new');
-    expect(body).toMatchObject({ groupIds: ['group-a', 'group-b'], isPublished: true });
-});
-
-it('retries loading groups while preserving the default selection', async () => {
-    let attempts = 0;
-    server.use(http.get(`${API}/public/api/v1/teacher/laboratories/blocks`, () => HttpResponse.json([])),
-        http.get(`${API}/public/api/v1/teacher/groups`, () => ++attempts === 1
-            ? HttpResponse.error() : HttpResponse.json([{ id: 'group-a', name: 'Группа А' }])));
-    renderPage(<LabCreatePage />);
-    const user = userEvent.setup();
+it('retries loading the groups on the groups step and limits the work to the chosen group', async () => {
+    let attempts = 0; let body: Record<string, unknown> | undefined;
+    server.use(http.get(`${API}/public/api/v1/teacher/groups`, () => ++attempts === 1
+        ? HttpResponse.error() : HttpResponse.json([{ id: 'group-a', name: 'Группа А' }])),
+        http.post(labsApi, async ({ request }) => { body = await request.json() as Record<string, unknown>; return HttpResponse.json({ id: 'new' }); }));
+    renderPage(<LabCreatePage />, '/labs/create', '/labs/create');
+    const user = userEvent.setup({ delay: null });
+    await fillBasics(user);
+    await next(user);
+    await user.type(screen.getByLabelText(/^Задание/), 'Задание');
+    await next(user); await next(user);
     await user.click(screen.getByText('Все группы', { selector: 'summary span' }));
     await user.click(await screen.findByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByRole('checkbox', { name: 'Группа А' })).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Все группы' })).toBeChecked();
+    await user.click(await screen.findByRole('checkbox', { name: 'Группа А' }));
+    expect(screen.getByRole('checkbox', { name: 'Все группы' })).not.toBeChecked();
+    await next(user);
+    expect(screen.getByText('1 группа')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Создать работу' }));
+    expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/new');
+    expect(body).toMatchObject({ groupIds: ['group-a'] });
+    expect(attempts).toBe(2);
 });

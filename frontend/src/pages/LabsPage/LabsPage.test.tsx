@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -24,12 +25,12 @@ describe('LabsPage', () => {
         );
         renderPage(<LabsPage />, '/labs');
         expect(screen.getAllByRole('status').length).toBeGreaterThan(0);
-        const button = await screen.findByRole('button', { name: /Основы сетей/ });
-        expect(screen.getByText('1 работ · 0 выполнено')).toBeInTheDocument();
+        const link = await screen.findByRole('link', { name: /Основы сетей/ });
+        expect(screen.getByText('1 работа · 0 выполнено')).toBeInTheDocument();
         expect(authorization).toBe(`Bearer ${tokenFor()}`);
         expect(new URLSearchParams(params).get('pageSize')).toBe('100');
         expect(screen.queryByRole('button', { name: /Создать/ })).not.toBeInTheDocument();
-        await userEvent.setup().click(button);
+        await userEvent.setup().click(link);
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/lab-1');
     });
     it('shows an empty student list', async () => {
@@ -41,68 +42,46 @@ describe('LabsPage', () => {
         renderPage(<LabsPage />, '/labs');
         expect(await screen.findByText('Лабораторные работы не найдены')).toBeInTheDocument();
     });
-    it('filters teacher reports by student and status and opens a report', async () => {
-        setSession('teacher');
-        const base = { laboratoryTitle: 'Основы сетей', laboratoryId: 'lab-1', groupName: 'Группа 1', currentVersionNumber: 1, maxPoints: 10, lastSubmitDateUtc: '2026-01-01T12:00:00Z' };
-        server.use(
-            http.get(`${API}/public/api/v1/teacher/laboratories`, () => HttpResponse.json({ items: [lab] })),
-            http.get(`${API}/public/api/v1/teacher/reports`, () => HttpResponse.json({
-                items: [
-                    { ...base, reportId: 'r1', studentFullName: 'Иван Петров', status: 1, points: null },
-                    { ...base, reportId: 'r2', studentFullName: 'Анна Сидорова', status: 4, points: 10 },
-                ]
-            })),
-        );
-        renderPage(<LabsPage />, '/labs');
-        const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: /Отчёты студентов/ }));
-        await user.type(screen.getByPlaceholderText('Поиск по студенту или лабораторной...'), 'иван');
-        expect(screen.getByText('Иван Петров')).toBeInTheDocument();
-        expect(screen.queryByText('Анна Сидорова')).not.toBeInTheDocument();
-        await user.selectOptions(screen.getByRole('combobox', { name: 'Статус отчёта' }), '4');
-        expect(screen.getByText('Отчёты не найдены')).toBeInTheDocument();
-        await user.clear(screen.getByRole('textbox'));
-        await user.click(screen.getByText('Анна Сидорова'));
-        expect(screen.getByLabelText('Current route')).toHaveTextContent('/teacher/reports/r2');
-    });
 });
 
-function teacherData(labs: typeof lab[] = [], reports: object[] = []) {
+function teacherData(labs: typeof lab[] = []) {
     setSession('teacher');
     server.use(
         http.get(`${API}/public/api/v1/teacher/laboratories`, () => HttpResponse.json({ items: labs })),
-        http.get(`${API}/public/api/v1/teacher/reports`, () => HttpResponse.json({ items: reports })),
     );
 }
 
-describe('laboratory lists', () => {
-    it('combines group, status and search filters without narrowing the group options', async () => {
-        const base = { laboratoryTitle: 'Сети', laboratoryId: 'lab-1', currentVersionNumber: 1, maxPoints: 10, points: null, lastSubmitDateUtc: '2026-01-01T12:00:00Z' };
-        teacherData([], [
-            { ...base, reportId: 'r1', studentFullName: 'Иван', groupName: 'РИ-101', status: 1 },
-            { ...base, reportId: 'r2', studentFullName: 'Анна', groupName: 'РИ-102', status: 4 },
-            { ...base, reportId: 'r3', studentFullName: 'Ольга', groupName: 'РИ-101', status: 4 },
-            { ...base, reportId: 'r4', studentFullName: 'Пётр', groupName: null, status: 1 },
-        ]);
-        renderPage(<LabsPage />, '/labs');
-        const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: /Отчёты студентов/ }));
-        const groups = screen.getByRole('combobox', { name: 'Группа' });
-        expect(within(groups).getAllByRole('option')).toHaveLength(3);
-        await user.selectOptions(groups, 'РИ-101');
-        expect(screen.getByText('Иван')).toBeInTheDocument();
-        expect(screen.queryByText('Анна')).not.toBeInTheDocument();
-        expect(screen.queryByText('Пётр')).not.toBeInTheDocument();
-        await user.selectOptions(screen.getByRole('combobox', { name: 'Статус отчёта' }), '4');
-        expect(screen.queryByText('Иван')).not.toBeInTheDocument();
-        expect(screen.getByText('Ольга')).toBeInTheDocument();
-        await user.type(screen.getByPlaceholderText('Поиск по студенту или лабораторной...'), 'Анна');
-        expect(screen.getByText('Отчёты не найдены')).toBeInTheDocument();
-        expect(within(groups).getAllByRole('option')).toHaveLength(3);
-        await user.selectOptions(groups, '');
-        expect(screen.getByText('Анна')).toBeInTheDocument();
+describe('reports moved to the review queue', () => {
+    it.each([
+        ['/labs?tab=reports&status=4&group=%D0%A0%D0%98-101', '/teacher/reports?tab=accepted&group=%D0%A0%D0%98-101'],
+        ['/labs?tab=reports&status=pending&q=%D0%98%D0%B2%D0%B0%D0%BD', '/teacher/reports?q=%D0%98%D0%B2%D0%B0%D0%BD'],
+        ['/labs?tab=reports&status=3', '/teacher/reports?tab=revision'],
+    ])('sends the old reports tab address %s to the queue with the same filters', async (from, to) => {
+        teacherData();
+        function Destination() {
+            const location = useLocation();
+            return <output aria-label="Queue">{location.pathname + location.search}</output>;
+        }
+        window.history.replaceState({}, '', from);
+        render(<MemoryRouter initialEntries={[from]}>
+            <Routes>
+                <Route path="/labs" element={<LabsPage />} />
+                <Route path="/teacher/reports" element={<Destination />} />
+            </Routes>
+        </MemoryRouter>);
+        expect(await screen.findByLabelText('Queue')).toHaveTextContent(decodeURIComponent(to).replace(/\?.*/, ''));
+        expect(decodeURIComponent(screen.getByLabelText('Queue').textContent ?? '')).toBe(decodeURIComponent(to));
     });
 
+    it('links the teacher from the lab list to the review queue instead of a duplicate tab', async () => {
+        teacherData([lab]);
+        renderPage(<LabsPage />, '/labs');
+        await userEvent.setup().click(await screen.findByRole('button', { name: /в разделе «Проверка»/ }));
+        expect(screen.getByLabelText('Current route')).toHaveTextContent('/teacher/reports');
+    });
+});
+
+describe('laboratory lists', () => {
     it('groups student labs alphabetically and sorts within each block', async () => {
         setSession();
         server.use(
@@ -117,14 +96,15 @@ describe('laboratory lists', () => {
             http.get(`${API}/public/api/v1/laboratories/progress/my`, () => HttpResponse.json({ totalLaboratories: 4, completedLaboratories: 1 })),
         );
         renderPage(<LabsPage />, '/labs');
-        await screen.findByRole('button', { name: /Первая/ });
-        expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual(['АЛГОРИТМЫ', 'БЕЗ БЛОКА', 'СЕТИ']);
-        expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual([
+        await screen.findByRole('link', { name: /Первая/ });
+        // Заглавные буквы — оформление (CSS), в тексте заголовка — название блока как есть
+        expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual(['Алгоритмы', 'Без блока', 'Сети']);
+        expect(screen.getAllByRole('link').map(b => b.textContent)).toEqual([
             expect.stringContaining('Алгоритмы'), expect.stringContaining('Без раздела'),
             expect.stringContaining('Первая'), expect.stringContaining('Вторая'),
         ]);
-        expect(screen.getByRole('button', { name: /Первая/ })).toHaveTextContent('7 / 10 баллов');
-        expect(screen.getByText('4 работ · 1 выполнено')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Первая/ })).toHaveTextContent('7 / 10 баллов');
+        expect(screen.getByText('4 работы · 1 выполнено')).toBeInTheDocument();
     });
     it('sorts teacher labs by order then title and displays publication state', async () => {
         teacherData([
@@ -150,38 +130,6 @@ describe('laboratory lists', () => {
         await userEvent.setup().click(screen.getByRole('button', { name: '+ Создать лабораторную' }));
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/create');
     });
-    it('switches between empty reports and the laboratory list', async () => {
-        teacherData([lab]);
-        renderPage(<LabsPage />, '/labs');
-        const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: /Отчёты студентов/ }));
-        expect(screen.getByText('Отчёты не найдены')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /Основы сетей/ })).not.toBeInTheDocument();
-        await user.click(screen.getByRole('button', { name: /Мои лабораторные/ }));
-        expect(screen.getByRole('button', { name: /Основы сетей/ })).toBeInTheDocument();
-    });
-    it('sorts reports by submission time and searches by laboratory title', async () => {
-        const base = { studentFullName: 'Иван', groupName: null, currentVersionNumber: 1, maxPoints: 10, points: null, status: 3 };
-        teacherData([], [
-            { ...base, reportId: 'old', laboratoryTitle: 'Сети', lastSubmitDateUtc: '2026-01-01T12:00:00Z' },
-            { ...base, reportId: 'new', laboratoryTitle: 'Linux', lastSubmitDateUtc: '2026-02-01T12:00:00Z' },
-        ]);
-        renderPage(<LabsPage />, '/labs');
-        const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: /Отчёты студентов/ }));
-        const rows = screen.getAllByRole('row').slice(1);
-        expect(rows[0]).toHaveTextContent('Linux');
-        expect(rows[1]).toHaveTextContent('Сети');
-        expect(within(rows[0]).getByText('—')).toBeInTheDocument();
-        expect(rows[0]).toHaveTextContent('— / 10');
-        await user.type(screen.getByRole('textbox'), 'LINUX');
-        expect(screen.queryByText('Сети')).not.toBeInTheDocument();
-        expect(screen.getByText('Linux')).toBeInTheDocument();
-        await user.selectOptions(screen.getByRole('combobox', { name: 'Статус отчёта' }), '4');
-        expect(screen.getByText('Отчёты не найдены')).toBeInTheDocument();
-        await user.selectOptions(screen.getByRole('combobox', { name: 'Статус отчёта' }), '');
-        expect(screen.getByText('Linux')).toBeInTheDocument();
-    });
 });
 
 it.each(['labs', 'progress', 'both'])('preserves available student data when %s fails', async failing => {
@@ -189,19 +137,20 @@ it.each(['labs', 'progress', 'both'])('preserves available student data when %s 
     server.use(http.get(`${API}/public/api/v1/laboratories`, () => failing === 'progress' ? HttpResponse.json({ items: [lab] }) : HttpResponse.error()),
         http.get(`${API}/public/api/v1/laboratories/progress/my`, () => failing === 'labs' ? HttpResponse.json({ totalLaboratories: 1, completedLaboratories: 0 }) : HttpResponse.error()));
     renderPage(<LabsPage />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить часть данных');
-    if (failing === 'progress') expect(screen.getByRole('button', { name: /Основы сетей/ })).toBeInTheDocument();
-    if (failing === 'labs') expect(screen.getByText('1 работ · 0 выполнено')).toBeInTheDocument();
+    // CB-23: сбой списка — ошибка с «Повторить», сбой одной сводки — короткая заметка над актуальным списком
+    if (failing === 'progress') {
+        expect(await screen.findByText(/Не удалось загрузить сводку прогресса/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Основы сетей/ })).toBeInTheDocument();
+    } else {
+        expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить список работ');
+        expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    }
+    if (failing === 'labs') expect(screen.getByText('1 работа · 0 выполнено')).toBeInTheDocument();
     expect(screen.queryByText('Загрузка...')).not.toBeInTheDocument();
 });
-it.each(['labs', 'reports'])('preserves available teacher data when %s fails', async failing => {
+it('shows the teacher lab list error with a retry', async () => {
     setSession('teacher');
-    server.use(http.get(`${API}/public/api/v1/teacher/laboratories`, () => failing === 'labs' ? HttpResponse.error() : HttpResponse.json({ items: [lab] })),
-        http.get(`${API}/public/api/v1/teacher/reports`, () => failing === 'reports' ? HttpResponse.error() : HttpResponse.json({ items: [{ reportId: 'r1', studentFullName: 'Иван', laboratoryTitle: 'Сети', currentVersionNumber: 1, status: 1, points: null, maxPoints: 10, lastSubmitDateUtc: '2026-01-01' }] })));
-    renderPage(<LabsPage />); await screen.findByRole('alert');
-    if (failing === 'reports') expect(screen.getByRole('button', { name: /Основы сетей/ })).toBeInTheDocument();
-    else {
-        await userEvent.setup().click(screen.getByRole('button', { name: /Отчёты студентов/ }));
-        expect(screen.getByText('Иван')).toBeInTheDocument();
-    }
+    server.use(http.get(`${API}/public/api/v1/teacher/laboratories`, () => HttpResponse.error()));
+    renderPage(<LabsPage />);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
 });

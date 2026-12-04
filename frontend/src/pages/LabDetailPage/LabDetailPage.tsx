@@ -1,9 +1,17 @@
-import { DetailSkeleton } from '../../components/Skeleton/Skeleton';
-import { useState, useEffect } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import LabDetailSkeleton from './LabDetailSkeleton';
+import { lazy, Suspense, useState, useEffect } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
-import { Icon } from '../../components/Icon';
+import { lockFromSeconds } from './flagAttempts';
+import type { FlagAttempts, FlagLock } from './flagAttempts';
 import './LabDetailPage.css';
+import { useIsPhone } from '../../hooks/useIsPhone';
+import { parseApiError } from '../../utils/apiError';
+import StudentLabMobile from './StudentLabMobile';
+import StudentLabDesktop from './StudentLabDesktop';
+import HintConfirmDialog from './HintConfirmDialog';
+import { HINT_CONFIRM_TEXT, LAB_MOBILE_TEXT } from './labDetailText';
+import { serverNow } from '../../utils/serverClock';
 
 type LabDifficulty = 1 | 2 | 3;
 
@@ -32,12 +40,17 @@ type StudentLabDetail = {
     earnedPoints: number;
     hasFlag: boolean;
     flagAlreadySubmitted: boolean;
+    /** 0 — общий флаг, 1 — персональный (CB-18) */
+    flagMode?: 0 | 1;
+    flagTemplate?: string | null;
+    standKey?: string | null;
     reportStatus: number;
     allowReportUpload: boolean;
     canResubmitReport: boolean;
     deadlineAtUtc: string | null;
     hints: StudentHint[];
     report: { reportId: string; status: number } | null;
+    flagAttempts?: FlagAttempts | null;
 };
 
 type TeacherHint = {
@@ -64,14 +77,29 @@ type TeacherLabDetail = {
     isPublished: boolean;
     deadlineAtUtc: string | null;
     hints: TeacherHint[];
+    flagMode?: number;
+    /** CB-21: работа в архиве с этого момента и источник копии. */
+    archivedAtUtc?: string | null;
+    sourceLaboratoryId?: string | null;
+    sourceLaboratoryTitle?: string | null;
 };
 
-type SubmitFlagResponse = {
-    isCorrect: boolean;
-    message: string;
-    earnedPoints: number;
-    status: string;
-};
+const CopyLabsDialog = lazy(() => import('../../features/labLifecycle/CopyLabsDialog'));
+const LabActionDialog = lazy(() => import('../../features/labLifecycle/LabActionDialog'));
+
+const TEACHER_TEXT = {
+    copy: 'Скопировать в новый период',
+    archive: 'В архив',
+    restore: 'Вернуть из архива',
+    edit: 'Редактировать',
+    copiedFrom: 'Скопировано из',
+    archivedTitle: 'Работа в архиве',
+    archivedBody: (date: string) => `С ${date} её не видят студенты и её нельзя назначить. Отчёты, оценки и ведомость сохранены. Чтобы изменить работу, верните её из архива.`,
+    archivedNotice: 'Работа в архиве. Отчёты и оценки сохранены',
+    restoredNotice: 'Работа возвращена из архива',
+} as const;
+
+const archiveDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 
 type OpenHintResponse = {
     hintId: string;
@@ -82,30 +110,13 @@ type OpenHintResponse = {
     availablePoints: number;
 };
 
-const DIFFICULTY_LABEL: Record<number, string> = {
-    1: 'Легкая',
-    2: 'Средняя',
-    3: 'Сложная',
-};
-
-const STATUS_LABEL: Record<number, { label: string; bannerClass: string }> = {
-    1: { label: 'В работе', bannerClass: '' },
-    2: { label: 'Ожидает проверки', bannerClass: 'lab-detail-banner--pending' },
-    3: { label: 'Требует доработки', bannerClass: 'lab-detail-banner--revision' },
-    4: { label: 'Лабораторная работа выполнена', bannerClass: 'lab-detail-banner--success' },
-};
-
-const BookIcon = () => (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4 19.5A2.5 2.5 0 016.5 17H20" />
-        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" />
-    </svg>
-);
 
 const LabDetailPage = () => {
     const { labId } = useParams<{ labId: string }>();
     const navigate = useNavigate();
     const role = localStorage.getItem('user_role') || 'student';
+    // Администратор работает с лабораторной как преподаватель: сервер пускает его в teacher/laboratories (CB-4, К-1)
+    const isStaff = role === 'teacher' || role === 'admin';
 
     const [studentLab, setStudentLab] = useState<StudentLabDetail | null>(null);
     const [teacherLab, setTeacherLab] = useState<TeacherLabDetail | null>(null);
@@ -113,16 +124,20 @@ const LabDetailPage = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const [flagInput, setFlagInput] = useState('');
-    const [flagSubmitting, setFlagSubmitting] = useState(false);
-    const [flagError, setFlagError] = useState<string | null>(null);
+    const [flagLock, setFlagLock] = useState<FlagLock | null>(null);
 
     const [openingHintId, setOpeningHintId] = useState<string | null>(null);
+    // CB-23: платная подсказка открывается только после подтверждения; сбой открытия показываем, а не глотаем
+    const [confirmHint, setConfirmHint] = useState<StudentHint | null>(null);
+    const [hintError, setHintError] = useState<string | null>(null);
+    const isPhone = useIsPhone();
 
     useEffect(() => {
         const fetchStudent = async () => {
             try {
                 const res = await axiosInstance.get<StudentLabDetail>(`/public/api/v1/laboratories/${labId}`);
+                const attempts = res.data.flagAttempts;
+                setFlagLock(attempts?.isLocked ? lockFromSeconds(attempts.retryAfterSeconds) : null);
                 setStudentLab(res.data);
                 setHints(res.data.hints ?? []);
             } catch {
@@ -145,7 +160,7 @@ const LabDetailPage = () => {
 
         if (role === 'student') {
             fetchStudent();
-        } else if (role === 'teacher') {
+        } else if (isStaff) {
             fetchTeacher();
         } else {
             setLoading(false);
@@ -155,6 +170,7 @@ const LabDetailPage = () => {
     const handleOpenHint = async (hintId: string) => {
         if (openingHintId) return;
         setOpeningHintId(hintId);
+        setHintError(null);
         try {
             const res = await axiosInstance.post<OpenHintResponse>(
                 `/public/api/v1/laboratories/${labId}/hints/${hintId}/open`
@@ -162,270 +178,55 @@ const LabDetailPage = () => {
             setHints(prev => prev.map(h =>
                 h.id === hintId ? { ...h, isOpened: true, text: res.data.text } : h
             ));
-        } catch {
-            // ignore
+            setConfirmHint(null);
+        } catch (err) {
+            setHintError(parseApiError(err, { fallback: HINT_CONFIRM_TEXT.failed }).message);
+            setConfirmHint(null);
         } finally {
             setOpeningHintId(null);
         }
     };
 
-    const handleSubmitFlag = async () => {
-        if (!flagInput.trim() || flagSubmitting) return;
-        setFlagSubmitting(true);
-        setFlagError(null);
-        try {
-            const res = await axiosInstance.post<SubmitFlagResponse>(
-                `/public/api/v1/laboratories/${labId}/flag`,
-                { flag: flagInput.trim() }
-            );
-            if (res.data.isCorrect) {
-                setStudentLab(prev => prev ? { ...prev, flagAlreadySubmitted: true, earnedPoints: res.data.earnedPoints } : prev);
-                setFlagInput('');
-            } else {
-                setFlagError(res.data.message || 'Неверный флаг');
-            }
-        } catch {
-            setFlagError('Не удалось отправить флаг');
-        } finally {
-            setFlagSubmitting(false);
-        }
+    /** Бесплатная подсказка открывается сразу, за платную сначала спрашиваем (разбор концепции С5). */
+    const requestHint = (hint: StudentHint) => {
+        if (hint.penaltyPoints > 0) setConfirmHint(hint);
+        else void handleOpenHint(hint.id);
     };
 
-    if (loading) return <DetailSkeleton className="lab-detail-page" layoutClassName="lab-detail-content" sidebarClassName="lab-detail-sidebar" panelClassName="lab-detail-card" sidebarPanelClassName="lab-detail-sidebar-card" />;
+    const hintDialog = confirmHint && (
+        <HintConfirmDialog orderNumber={confirmHint.orderNumber} penaltyPoints={confirmHint.penaltyPoints}
+            busy={openingHintId === confirmHint.id}
+            onConfirm={() => void handleOpenHint(confirmHint.id)}
+            onCancel={() => setConfirmHint(null)} />
+    );
+
+    const handleFlagAccepted = (earnedPoints: number) => {
+        setStudentLab(prev => prev ? { ...prev, flagAlreadySubmitted: true, earnedPoints } : prev);
+    };
+
+    if (loading) return <LabDetailSkeleton />;
     if (error) return <div className="lab-detail-error">{error}</div>;
 
-    if (role === 'teacher' && teacherLab) {
-        return <TeacherView lab={teacherLab} onBack={() => navigate('/labs')} onEdit={() => navigate(`/labs/${labId}/edit`)} />;
+    if (isStaff && teacherLab) {
+        return <TeacherView key={teacherLab.id} lab={teacherLab} onBack={() => navigate('/labs')} onEdit={() => navigate(`/labs/${labId}/edit`)}
+            onOpen={id => navigate(`/labs/${id}`)}
+            onArchiveChange={archivedAtUtc => setTeacherLab(prev => prev ? { ...prev, archivedAtUtc } : prev)} />;
+    }
+
+    if (role === 'student' && studentLab && isPhone) {
+        return <>
+            <StudentLabMobile lab={studentLab} hints={hints} flagLock={flagLock} openingHintId={openingHintId}
+                hintError={hintError} onRequestHint={requestHint} onFlagAccepted={handleFlagAccepted} />
+            {hintDialog}
+        </>;
     }
 
     if (role === 'student' && studentLab) {
-        const lab = studentLab;
-        const statusInfo = STATUS_LABEL[lab.reportStatus] ?? null;
-        const isAccepted = lab.reportStatus === 4;
-
-        return (
-            <div className="lab-detail-page">
-                <div className="lab-detail-breadcrumb">
-                    <button className="lab-detail-breadcrumb-link" onClick={() => navigate('/labs')}>
-                        Лабораторные
-                    </button>
-                    <span className="lab-detail-breadcrumb-sep">/</span>
-                    <span className="lab-detail-breadcrumb-current">{lab.title}</span>
-                </div>
-
-                <div className="lab-detail-content">
-                    <div className="lab-detail-main">
-                        {statusInfo && (statusInfo.bannerClass || isAccepted) && (
-                            <div className={`lab-detail-banner ${statusInfo.bannerClass}`}>
-                                <Icon name="checkCircle" size={18} color={isAccepted ? '#86EFAC' : undefined} />
-                                {isAccepted
-                                    ? `Лабораторная работа выполнена — ${lab.earnedPoints} очков получено`
-                                    : statusInfo.label}
-                            </div>
-                        )}
-
-                        {/* Начальный экран: красивая шапка когда студент только открыл лабу */}
-                        {!statusInfo && lab.reportStatus === 0 && (
-                            <div className="lab-detail-intro">
-                                <div className="lab-detail-intro-badge">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                        <circle cx="12" cy="12" r="10" />
-                                        <line x1="12" y1="8" x2="12" y2="12" />
-                                        <line x1="12" y1="16" x2="12.01" y2="16" />
-                                    </svg>
-                                    Задание доступно
-                                </div>
-                                <h2 className="lab-detail-intro-title">{lab.title}</h2>
-                                {lab.shortDescription && (
-                                    <p className="lab-detail-intro-subtitle">{lab.shortDescription}</p>
-                                )}
-                            </div>
-                        )}
-
-                        {lab.narrative && (
-                            <div className="lab-detail-narrative">
-                                <div className="lab-detail-narrative-header">
-                                    <BookIcon />
-                                    <span className="lab-detail-narrative-label">НАРРАТИВ</span>
-                                </div>
-                                <p className="lab-detail-narrative-text">{lab.narrative}</p>
-                            </div>
-                        )}
-
-                        {lab.description && (
-                            <Link
-                                className="lab-detail-card lab-detail-card--report-link"
-                                to={`/labs/${lab.id}/report`}
-                                state={{ labTitle: lab.title }}
-                                aria-label="Описание — перейти к отчёту"
-                            >
-                                <h3 className="lab-detail-card-title">Описание</h3>
-                                <p className="lab-detail-task-description">{lab.description}</p>
-                            </Link>
-                        )}
-
-                        {(lab.goal || lab.environmentUrl || lab.credentials) && (
-                            <div className="lab-detail-card">
-                                <h3 className="lab-detail-card-title">Задание</h3>
-                                {lab.goal && (
-                                    <p className="lab-detail-task-description">{lab.goal}</p>
-                                )}
-                                {lab.environmentUrl && (
-                                    <div className="lab-detail-task-row">
-                                        <span className="lab-detail-task-label">Цель:</span>
-                                        <a
-                                            href={lab.environmentUrl}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="lab-detail-task-link"
-                                        >
-                                            {lab.environmentUrl}
-                                        </a>
-                                    </div>
-                                )}
-                                {lab.credentials && (
-                                    <div className="lab-detail-task-row">
-                                        <span className="lab-detail-task-label">Учетные данные:</span>
-                                        <span className="lab-detail-task-creds">{lab.credentials}</span>
-                                    </div>
-                                )}
-                            </div>
-                        )}
-
-                        {hints.length > 0 && (
-                            <div className="lab-detail-card">
-                                <h3 className="lab-detail-card-title">Подсказки</h3>
-                                <div className="lab-detail-hints">
-                                    {hints
-                                        .sort((a, b) => a.orderNumber - b.orderNumber)
-                                        .map(hint => (
-                                            <div key={hint.id} className="lab-detail-hint-row">
-                                                {hint.isOpened ? (
-                                                    <div className="lab-detail-hint-open">
-                                                        {hint.text}
-                                                    </div>
-                                                ) : (
-                                                    <button
-                                                        className="lab-detail-hint-btn"
-                                                        onClick={() => handleOpenHint(hint.id)}
-                                                        disabled={openingHintId === hint.id}
-                                                    >
-                                                        {openingHintId === hint.id
-                                                            ? 'Открываю...'
-                                                            : `Открыть подсказку #${hint.orderNumber}`}
-                                                    </button>
-                                                )}
-                                                {!hint.isOpened && hint.penaltyPoints > 0 && (
-                                                    <span className="lab-detail-hint-penalty">
-                                                        -{hint.penaltyPoints} баллов
-                                                    </span>
-                                                )}
-                                            </div>
-                                        ))}
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="lab-detail-actions">
-                            {lab.allowReportUpload && (() => {
-                                const deadlinePassed = lab.deadlineAtUtc
-                                    ? new Date(lab.deadlineAtUtc) < new Date()
-                                    : false;
-                                return (
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                        <button
-                                            className="lab-detail-btn-primary"
-                                            onClick={() => !deadlinePassed && navigate(`/labs/${lab.id}/report`, { state: { labTitle: lab.title } })}
-                                            disabled={deadlinePassed}
-                                        >
-                                            Загрузить отчет
-                                        </button>
-                                        {deadlinePassed && (
-                                            <span style={{ fontSize: 12, color: '#EF4444' }}>
-                                                Срок сдачи истёк
-                                            </span>
-                                        )}
-                                    </div>
-                                );
-                            })()}
-                            <button
-                                className="lab-detail-btn-outline"
-                                onClick={() => navigate('/questions/new?lab=' + encodeURIComponent(lab.title))}
-                            >
-                                Задать вопрос
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="lab-detail-sidebar">
-                        {lab.hasFlag && (
-                            <div className="lab-detail-sidebar-card">
-                                <h4 className="lab-detail-sidebar-title">
-                                    <Icon name="flag" size={14} color="#8A94A6" />
-                                    Сдача флага
-                                </h4>
-                                {lab.flagAlreadySubmitted ? (
-                                    <div className="lab-detail-flag-submitted">
-                                        <Icon name="check" size={14} color="#86EFAC" />
-                                        Флаг уже сдан
-                                    </div>
-                                ) : (
-                                    <>
-                                        <input
-                                            className="lab-detail-flag-input"
-                                            type="text"
-                                            placeholder="Введите флаг..."
-                                            value={flagInput}
-                                            onChange={e => setFlagInput(e.target.value)}
-                                            onKeyDown={e => e.key === 'Enter' && handleSubmitFlag()}
-                                        />
-                                        <button
-                                            className="lab-detail-flag-submit"
-                                            onClick={handleSubmitFlag}
-                                            disabled={flagSubmitting || !flagInput.trim()}
-                                        >
-                                            {flagSubmitting ? 'Отправка...' : 'Сдать флаг'}
-                                        </button>
-                                        {flagError && (
-                                            <p className="lab-detail-flag-error">{flagError}</p>
-                                        )}
-                                    </>
-                                )}
-                            </div>
-                        )}
-
-                        <div className="lab-detail-sidebar-card">
-                            <h4 className="lab-detail-sidebar-title">Информация</h4>
-                            <div className="lab-detail-info-row">
-                                <span className="lab-detail-info-label">Сложность</span>
-                                <span className="lab-detail-info-value">{DIFFICULTY_LABEL[lab.difficulty]}</span>
-                            </div>
-                            <div className="lab-detail-info-row">
-                                <span className="lab-detail-info-label">Баллов</span>
-                                <span className="lab-detail-info-value">{lab.maxPoints} баллов</span>
-                            </div>
-                            <div className="lab-detail-info-row">
-                                <span className="lab-detail-info-label">Блок</span>
-                                <span className="lab-detail-info-value">{lab.block}</span>
-                            </div>
-                            {lab.deadlineAtUtc && (
-                                <div className="lab-detail-info-row">
-                                    <span className="lab-detail-info-label">Дедлайн</span>
-                                    <span className="lab-detail-info-value" style={{
-                                        color: new Date(lab.deadlineAtUtc) < new Date() ? '#ef4444' : 'inherit'
-                                    }}>
-                                        {new Date(lab.deadlineAtUtc).toLocaleString('ru-RU', {
-                                            day: '2-digit', month: '2-digit', year: 'numeric',
-                                            hour: '2-digit', minute: '2-digit'
-                                        })}
-                                    </span>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            </div>
-        );
+        return <>
+            <StudentLabDesktop lab={studentLab} hints={hints} flagLock={flagLock} openingHintId={openingHintId}
+                hintError={hintError} onRequestHint={requestHint} onFlagAccepted={handleFlagAccepted} />
+            {hintDialog}
+        </>;
     }
 
     return null;
@@ -435,9 +236,16 @@ type TeacherViewProps = {
     lab: TeacherLabDetail;
     onBack: () => void;
     onEdit: () => void;
+    onOpen: (laboratoryId: string) => void;
+    onArchiveChange: (archivedAtUtc: string | null) => void;
 };
 
-const TeacherView = ({ lab, onBack, onEdit }: TeacherViewProps) => (
+const TeacherView = ({ lab, onBack, onEdit, onOpen, onArchiveChange }: TeacherViewProps) => {
+    const [dialog, setDialog] = useState<'copy' | 'archive' | 'unarchive' | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
+    const archived = Boolean(lab.archivedAtUtc);
+
+    return (
     <div className="lab-detail-page">
         <div className="lab-detail-breadcrumb">
             <button className="lab-detail-breadcrumb-link" onClick={onBack}>
@@ -446,6 +254,24 @@ const TeacherView = ({ lab, onBack, onEdit }: TeacherViewProps) => (
             <span className="lab-detail-breadcrumb-sep">/</span>
             <span className="lab-detail-breadcrumb-current">{lab.title}</span>
         </div>
+
+        {notice && <p className="lab-detail-lifecycle-notice" role="status">{notice}</p>}
+
+        {archived && lab.archivedAtUtc && (
+            <section className="lab-detail-archived" aria-labelledby="lab-detail-archived-title">
+                <h2 id="lab-detail-archived-title" className="lab-detail-archived-title">{TEACHER_TEXT.archivedTitle}</h2>
+                <p className="lab-detail-archived-text">{TEACHER_TEXT.archivedBody(archiveDate.format(new Date(lab.archivedAtUtc)))}</p>
+            </section>
+        )}
+
+        {lab.sourceLaboratoryId && lab.sourceLaboratoryTitle && (
+            <p className="lab-detail-source">
+                {TEACHER_TEXT.copiedFrom}{' '}
+                <button type="button" className="lab-detail-source-link" onClick={() => onOpen(lab.sourceLaboratoryId!)}>
+                    «{lab.sourceLaboratoryTitle}»
+                </button>
+            </p>
+        )}
 
         <div className="lab-detail-content">
             <div className="lab-detail-main">
@@ -475,7 +301,7 @@ const TeacherView = ({ lab, onBack, onEdit }: TeacherViewProps) => (
                         {lab.goal && <p className="lab-detail-task-description">{lab.goal}</p>}
                         {lab.environmentUrl && (
                             <div className="lab-detail-task-row">
-                                <span className="lab-detail-task-label">Цель:</span>
+                                <span className="lab-detail-task-label">{LAB_MOBILE_TEXT.standUrl}:</span>
                                 <a href={lab.environmentUrl} target="_blank" rel="noopener noreferrer" className="lab-detail-task-link">
                                     {lab.environmentUrl}
                                 </a>
@@ -483,7 +309,7 @@ const TeacherView = ({ lab, onBack, onEdit }: TeacherViewProps) => (
                         )}
                         {lab.credentials && (
                             <div className="lab-detail-task-row">
-                                <span className="lab-detail-task-label">Учетные данные:</span>
+                                <span className="lab-detail-task-label">{LAB_MOBILE_TEXT.credentials}:</span>
                                 <span className="lab-detail-task-creds">{lab.credentials}</span>
                             </div>
                         )}
@@ -503,7 +329,7 @@ const TeacherView = ({ lab, onBack, onEdit }: TeacherViewProps) => (
                                             {hint.text}
                                             {hint.penaltyPoints > 0 && (
                                                 <div className="lab-detail-teacher-hint-meta">
-                                                    Штраф: {hint.penaltyPoints} баллов
+                                                    Штраф: {LAB_MOBILE_TEXT.points(hint.penaltyPoints)}
                                                 </div>
                                             )}
                                         </div>
@@ -525,7 +351,7 @@ const TeacherView = ({ lab, onBack, onEdit }: TeacherViewProps) => (
                     </div>
                     <div className="lab-detail-info-row">
                         <span className="lab-detail-info-label">Баллов</span>
-                        <span className="lab-detail-info-value">{lab.maxPoints} баллов</span>
+                        <span className="lab-detail-info-value">{LAB_MOBILE_TEXT.points(lab.maxPoints)}</span>
                     </div>
                     <div className="lab-detail-info-row">
                         <span className="lab-detail-info-label">Блок</span>
@@ -539,7 +365,7 @@ const TeacherView = ({ lab, onBack, onEdit }: TeacherViewProps) => (
                         <div className="lab-detail-info-row">
                             <span className="lab-detail-info-label">Дедлайн</span>
                             <span className="lab-detail-info-value" style={{
-                                color: new Date(lab.deadlineAtUtc) < new Date() ? '#ef4444' : 'inherit'
+                                color: new Date(lab.deadlineAtUtc) < serverNow() ? '#ef4444' : 'inherit'
                             }}>
                                 {new Date(lab.deadlineAtUtc).toLocaleString('ru-RU', {
                                     day: '2-digit', month: '2-digit', year: 'numeric',
@@ -548,19 +374,45 @@ const TeacherView = ({ lab, onBack, onEdit }: TeacherViewProps) => (
                             </span>
                         </div>
                     )}
-                    <div style={{ marginTop: 16 }}>
+                    <div className="lab-detail-teacher-actions">
                         <button
                             className="lab-detail-btn-primary"
-                            style={{ width: '100%' }}
                             onClick={onEdit}
+                            disabled={archived}
+                            aria-describedby={archived ? 'lab-detail-archived-title' : undefined}
                         >
-                            Редактировать
+                            {TEACHER_TEXT.edit}
+                        </button>
+                        <button type="button" className="lab-detail-btn-outline" onClick={() => setDialog('copy')}>
+                            {TEACHER_TEXT.copy}
+                        </button>
+                        <button type="button" className="lab-detail-btn-ghost" onClick={() => setDialog(archived ? 'unarchive' : 'archive')}>
+                            {archived ? TEACHER_TEXT.restore : TEACHER_TEXT.archive}
                         </button>
                     </div>
                 </div>
             </div>
         </div>
+
+        <Suspense fallback={null}>
+            {dialog === 'copy' && (
+                <CopyLabsDialog
+                    sources={[{ id: lab.id, title: lab.title, deadlineAtUtc: lab.deadlineAtUtc, hasFlag: lab.hasFlag, flagMode: lab.flagMode }]}
+                    onClose={() => setDialog(null)} onCopied={() => undefined}
+                    onOpenCopy={id => { setDialog(null); onOpen(id); }} />
+            )}
+            {(dialog === 'archive' || dialog === 'unarchive') && (
+                <LabActionDialog action={dialog} lab={lab} onClose={() => setDialog(null)}
+                    onDone={outcome => {
+                        setDialog(null);
+                        const nowArchived = outcome === 'archived';
+                        onArchiveChange(nowArchived ? new Date().toISOString() : null);
+                        setNotice(nowArchived ? TEACHER_TEXT.archivedNotice : TEACHER_TEXT.restoredNotice);
+                    }} />
+            )}
+        </Suspense>
     </div>
-);
+    );
+};
 
 export default LabDetailPage;

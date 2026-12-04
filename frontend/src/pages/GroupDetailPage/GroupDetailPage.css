@@ -314,3 +314,148 @@
     color: #4B5563;
     white-space: nowrap;
 }
+
+/* ── Макет m13: геройская шапка, вкладки, работы группы ── */
+.gdp-breadcrumb-link { text-decoration: none; }
+.gdp-breadcrumb-link:focus-visible,
+.gdp-tab:focus-visible,
+.gdp-btn:focus-visible,
+.gdp-work__title:focus-visible {
+    outline: 2px solid #1D9BF0;
+    outline-offset: 2px;
+}
+
+.gdp-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.gdp-hero__title { margin: 0 0 4px; font-size: 30px; }
+.gdp-hero__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.gdp-hero__btn { min-height: 44px; padding: 0 18px; border-radius: 12px; font-size: 15px; }
+
+.gdp-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid #2A3441;
+    border-radius: 14px;
+    background: #111827;
+}
+
+.gdp-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #A3AEC2;
+    font: 500 14px var(--font-body);
+    cursor: pointer;
+}
+
+.gdp-tab[aria-selected='true'] { background: #1F2A3A; color: #F1F5F9; }
+.gdp-tab__count { color: #60A5FA; font-weight: 600; }
+
+.gdp-members { margin: 0; padding: 0; list-style: none; }
+.gdp-hint { margin: 12px 0 0; color: #8A94A6; font-size: 14px; line-height: 1.5; }
+
+.gdp-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 20px;
+    color: #A3AEC2;
+}
+
+.gdp-empty p { margin: 0; }
+
+.gdp-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0 16px;
+    border: 1px solid #2A3441;
+    border-radius: 10px;
+    color: #E2E8F0;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.gdp-btn--primary { border-color: #1D7FE0; background: #1D7FE0; color: #fff; }
+
+.gdp-works-wrap { overflow-x: auto; }
+
+.gdp-works-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+
+.gdp-works-table th {
+    padding: 10px 12px;
+    border-bottom: 1px solid #2A3441;
+    color: #8A94A6;
+    font-weight: 500;
+    text-align: left;
+}
+
+.gdp-works-table td { padding: 12px; border-bottom: 1px solid #222B37; vertical-align: middle; }
+
+.gdp-work__title { color: #F1F5F9; font-weight: 600; text-decoration: none; }
+.gdp-work__title:hover { text-decoration: underline; }
+.gdp-work__note { display: block; margin-top: 2px; color: #8A94A6; font-size: 12px; }
+.gdp-work__date { color: #CBD5E1; white-space: nowrap; }
+
+.gdp-works { display: grid; gap: 14px; padding: 8px 0; }
+.gdp-work { display: grid; grid-template-columns: 2fr 1fr 2fr 1fr; gap: 16px; align-items: center; }
+
+.gdp-progress { display: flex; align-items: center; gap: 10px; min-width: 180px; }
+
+.gdp-progress__bar {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 8px;
+    border: 0;
+    border-radius: 999px;
+    background: #2A3441;
+    overflow: hidden;
+}
+
+.gdp-progress__bar::-webkit-progress-bar { background: #2A3441; border-radius: 999px; }
+.gdp-progress__bar::-webkit-progress-value { background: #1D9BF0; border-radius: 999px; }
+.gdp-progress__bar::-moz-progress-bar { background: #1D9BF0; border-radius: 999px; }
+.gdp-progress__bar--good::-webkit-progress-value { background: #22C55E; }
+.gdp-progress__bar--good::-moz-progress-bar { background: #22C55E; }
+
+.gdp-progress__text { color: #8A94A6; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.gdp-chip {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.gdp-chip--muted { background: #232D3A; color: #CBD5E1; }
+.gdp-chip--warning { background: rgba(245, 158, 11, 0.16); color: #FCD34D; }
+.gdp-chip--danger { background: rgba(239, 68, 68, 0.14); color: #FCA5A5; }
+
+@media (max-width: 767.98px) {
+    .gdp-hero__title { font-size: 24px; }
+    .gdp-hero__actions, .gdp-hero__btn { width: 100%; }
+    .gdp-tab { flex: 1 1 auto; justify-content: center; min-height: 44px; padding: 0 10px; }
+    .gdp-remove-btn { min-width: 44px; min-height: 44px; }
+}
+
+@media (max-width: 1023.98px) {
+    .gdp-layout { grid-template-columns: minmax(0, 1fr); }
+}

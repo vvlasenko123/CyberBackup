@@ -3,7 +3,9 @@ import type { MouseEvent } from 'react';
 import { Day, DayPicker } from 'react-day-picker';
 import type { DayProps } from 'react-day-picker';
 import { ru } from 'react-day-picker/locale';
+import { Link } from 'react-router-dom';
 import { Skeleton } from '../../components/Skeleton/Skeleton';
+import { CALENDAR_TEXT, DEADLINE_COLOR } from './calendarMeta';
 import type { CalendarEvent } from './CalendarPage';
 import 'react-day-picker/style.css';
 import './DesktopCalendar.css';
@@ -28,8 +30,15 @@ function EventDay(props: DayProps) {
         <div className="cal-day__content">
             <span className="cal-day__num">{props.children}</span>
             {loading ? <Skeleton height={20} /> : <div className="cal-day__events">
-                {dayEvents.map(event => <div className="cal-event" key={event.id} style={{ borderLeftColor: colors[event.eventType] }}>
-                    <span className="cal-event__text">
+                {dayEvents.map(event => event.laboratoryId
+                    ? <Link className="cal-event cal-event--deadline" key={event.id} to={`/labs/${event.laboratoryId}`}
+                        style={{ borderLeftColor: DEADLINE_COLOR }}>
+                        <span className="cal-event__text" title={CALENDAR_TEXT.deadlineTitle(event.title)}>
+                            {CALENDAR_TEXT.deadlineTitle(event.title)}
+                        </span>
+                    </Link>
+                    : <div className="cal-event" key={event.id} style={{ borderLeftColor: colors[event.eventType] }}>
+                    <span className="cal-event__text" title={event.title}>
                         {new Date(event.startsAtUtc).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} {event.title}
                     </span>
                     {canDelete(event) && <button

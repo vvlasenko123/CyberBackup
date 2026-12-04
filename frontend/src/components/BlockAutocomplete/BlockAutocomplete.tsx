@@ -9,9 +9,12 @@ type Props = {
     placeholder?: string;
     inputClassName?: string;
     loading?: boolean;
+    id?: string;
+    invalid?: boolean;
+    describedBy?: string;
 };
 
-const BlockAutocomplete = ({ value, onChange, suggestions, placeholder, inputClassName, loading = false }: Props) => {
+const BlockAutocomplete = ({ value, onChange, suggestions, placeholder, inputClassName, loading = false, id, invalid, describedBy }: Props) => {
     const [open, setOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
@@ -37,6 +40,9 @@ const BlockAutocomplete = ({ value, onChange, suggestions, placeholder, inputCla
     return (
         <div className="blk-wrap" ref={containerRef}>
             <input
+                id={id}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedBy}
                 className={inputClassName}
                 placeholder={placeholder}
                 value={value}

@@ -14,35 +14,12 @@
       "count": 1
     }
   },
-  "src/features/profile/profileApi.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
   "src/pages/CalendarPage/CalendarPage.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "react-hooks/immutability": {
-      "count": 1
-    }
-  },
-  "src/pages/DashboardPage/DashboardPage.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/pages/GroupsPage/GroupsPage.tsx": {
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
   "src/pages/LabDetailPage/LabDetailPage.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/pages/LabsPage/LabsPage.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -52,22 +29,9 @@
       "count": 1
     }
   },
-  "src/pages/StatementPage/StatementPage.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/pages/TeacherReportDetailPage/TeacherReportDetailPage.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/pages/UsersPage/UsersPage.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 3
     }
   }
 }

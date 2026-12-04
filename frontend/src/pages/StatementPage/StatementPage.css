@@ -1,5 +1,8 @@
 .stmt-page {
     font-family: var(--font-body);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
 }
 
 .stmt-toolbar {
@@ -732,3 +735,274 @@
         overflow-x: auto;
     }
 }
+
+/* ── Скелетон (StatementSkeleton.tsx) ─────────────────────── */
+/* Поля и кнопки до загрузки чанка: размеры настоящих элементов, текст — бледный, без действий */
+.stmt-control--skeleton {
+    display: inline-block;
+    box-sizing: border-box;
+    color: rgba(255, 255, 255, 0.3);
+    cursor: default;
+    pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.stmt-export-btn.stmt-control--skeleton {
+    display: flex;
+}
+
+.stmt-edit-btn--skeleton {
+    display: inline-block;
+    background: var(--skeleton-base);
+    cursor: default;
+}
+
+/* ── Редизайн ведомости (макеты m09–m11) ── */
+
+/* Студент: «Допуск к зачёту» в геройской панели, шаги — что сделать сейчас */
+.stmt-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 270px;
+    gap: 24px;
+    align-items: start;
+}
+
+.stmt-hero__main { min-width: 0; }
+
+.stmt-steps { margin: 14px 0 0; padding: 0; list-style: none; max-width: 640px; }
+
+.stmt-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-height: 44px;
+    padding: 9px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    box-sizing: border-box;
+}
+
+.stmt-step__icon {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.8);
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.stmt-step--done .stmt-step__icon { background: rgba(34, 197, 94, 0.22); color: #A7F3D0; }
+.stmt-step--todo .stmt-step__icon { background: rgba(245, 158, 11, 0.24); color: #FDE1B8; }
+.stmt-step--wait .stmt-step__icon { background: rgba(47, 143, 255, 0.26); color: #CFE4FF; }
+
+.stmt-step__text { display: flex; flex-direction: column; gap: 2px; color: #fff; font-size: 15px; font-weight: 600; line-height: 1.35; }
+
+.stmt-step__text a { color: #fff; text-underline-offset: 3px; }
+
+.stmt-step__hint { color: rgba(255, 255, 255, 0.72); font-size: 13px; font-weight: 500; }
+
+.stmt-hero__stats { display: flex; flex-direction: column; gap: 12px; }
+
+.stmt-hero__stat { display: flex; flex-direction: column; gap: 4px; }
+
+.stmt-hero__value { font-family: var(--font-heading); font-size: 28px; font-weight: 600; line-height: 1.1; color: #fff; }
+
+.stmt-hero__label { color: rgba(255, 255, 255, 0.78); font-size: 13px; }
+
+.stmt-table--labs td { vertical-align: middle; }
+
+.stmt-lab-link { color: #fff; text-decoration: none; font-weight: 600; }
+
+.stmt-lab-link:hover { text-decoration: underline; }
+
+.stmt-lab-link:focus-visible, .stmt-step__text a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
+
+.stmt-lab-comment { display: block; margin-top: 3px; color: var(--mobile-warning); font-size: 13px; font-weight: 500; }
+
+.stmt-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.stmt-muted { color: var(--mobile-muted); }
+
+.stmt-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 26px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.stmt-chip--success { background: var(--mobile-success-surface); color: var(--mobile-success); }
+.stmt-chip--info { background: var(--mobile-info-surface); color: #9CC9FF; }
+.stmt-chip--warning { background: var(--mobile-warning-surface); color: var(--mobile-warning); }
+.stmt-chip--muted { background: rgba(255, 255, 255, 0.06); color: #B8C2CF; }
+
+/* Преподаватель: группы, легенда, матрица */
+.stmt-group-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--mobile-border);
+    border-radius: 14px;
+    background: var(--mobile-surface);
+}
+
+.stmt-group-tab {
+    min-height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #AEB8C6;
+    font: 600 14px var(--font-body);
+    cursor: pointer;
+}
+
+.stmt-group-tab--active { background: #26364A; color: #fff; }
+
+.stmt-group-tab:focus-visible, .stmt-cell:focus-visible, .stmt-admission:focus-visible {
+    outline: 2px solid var(--mobile-accent);
+    outline-offset: 2px;
+}
+
+.stmt-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--mobile-muted);
+    font-size: 13px;
+}
+
+.stmt-legend li { display: inline-flex; align-items: center; gap: 8px; }
+
+.stmt-matrix-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--mobile-border);
+    border-radius: 18px;
+    background: var(--mobile-surface);
+}
+
+.stmt-matrix-wrap[aria-busy='true'] { opacity: 0.7; }
+
+.stmt-matrix { width: 100%; border-collapse: collapse; font-size: 14px; }
+
+.stmt-matrix th, .stmt-matrix td {
+    height: 48px;
+    padding: 0 10px;
+    border-bottom: 1px solid #222C38;
+    color: #E2E8F0;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.stmt-matrix thead th { color: var(--mobile-muted); font-size: 13px; font-weight: 500; }
+
+.stmt-matrix tbody tr:last-child th, .stmt-matrix tbody tr:last-child td { border-bottom: 0; }
+
+/* Имя студента остаётся на месте при горизонтальной прокрутке */
+.stmt-matrix__student {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    min-width: 170px;
+    padding-left: 16px !important;
+    background: var(--mobile-surface);
+    color: #fff !important;
+    font-weight: 600;
+}
+
+.stmt-matrix thead .stmt-matrix__student { font-weight: 500; color: var(--mobile-muted) !important; }
+
+.stmt-matrix__lab, .stmt-matrix__cell { text-align: center !important; }
+
+.stmt-matrix__total { font-weight: 700; color: #fff !important; }
+
+.stmt-cell {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 64px;
+    height: 32px;
+    padding: 0 8px;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: 8px;
+    font: 700 13.5px var(--font-body);
+}
+
+button.stmt-cell { cursor: pointer; }
+
+button.stmt-cell:hover { filter: brightness(1.25); }
+
+.stmt-cell--dot { min-width: 14px; width: 14px; height: 14px; padding: 0; border-radius: 4px; }
+
+.stmt-cell--accepted { background: rgba(34, 197, 94, 0.2); color: #A7F3D0; }
+.stmt-cell--pending { background: rgba(47, 143, 255, 0.22); color: #CFE4FF; }
+.stmt-cell--flag { background: rgba(245, 158, 11, 0.22); color: #FDE1B8; }
+.stmt-cell--revision { background: rgba(239, 68, 68, 0.24); color: #FECACA; }
+.stmt-cell--empty { background: rgba(255, 255, 255, 0.05); color: #7D8898; }
+
+.stmt-admission {
+    min-height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    font: 700 12.5px var(--font-body);
+    cursor: pointer;
+}
+
+.stmt-admission--yes { background: var(--mobile-success-surface); color: var(--mobile-success); }
+.stmt-admission--unset { background: rgba(255, 255, 255, 0.07); color: #C3CBD6; }
+
+.stmt-admission:hover { filter: brightness(1.2); }
+
+.stmt-note { margin: 0; color: var(--mobile-muted); font-size: 13px; line-height: 1.45; }
+
+.stmt-more { display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 13px; }
+
+.stmt-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+@media (max-width: 1023.98px) {
+    .stmt-hero { grid-template-columns: minmax(0, 1fr); }
+    .stmt-hero__stats { flex-direction: row; }
+    .stmt-hero__stat { flex: 1; }
+}
+
+/* Телефон (макет m10): плитки в ряд, работы — карточками */
+@media (max-width: 767.98px) {
+    .stmt-step__text { font-size: 14px; }
+    .stmt-table--labs thead { display: none; }
+    .stmt-table--labs, .stmt-table--labs tbody { display: block; }
+    .stmt-table--labs tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px 12px;
+        padding: 14px 16px;
+        border-bottom: 1px solid #222C38;
+    }
+    .stmt-table--labs td { display: block; padding: 0; border: 0; }
+    .stmt-table--labs td:nth-child(2) { grid-row: 2; }
+    .stmt-table--labs td.stmt-num { grid-row: 1; grid-column: 2; }
+    .stmt-filter-input { font-size: 16px; }
+    .stmt-matrix__student { min-width: 130px; }
+}
+
+.stmt-page > .stmt-toolbar { margin-bottom: 0; }

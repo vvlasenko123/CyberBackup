@@ -1,6 +1,9 @@
-import { ProgressSkeleton, ListSkeleton, Skeleton } from '../../components/Skeleton/Skeleton';
-import React, { useState, useEffect } from 'react';
-import axiosInstance from '../../utils/axiosInstance';
+import {
+    LeaderboardSkeleton, ProgressLabsSkeleton, ProgressOverallSkeleton, Skeleton, StatsSkeleton,
+} from '../../components/Skeleton/Skeleton';
+import React from 'react';
+import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
+import { useApiResource } from '../../hooks/useApiResource';
 import './ProgressPage.css';
 
 
@@ -65,37 +68,82 @@ const getLabBarPercent = (lab: MyProgressLaboratoryDto): number => {
 
 // ─── Progress Page ────────────────────────────────────────────────────────────
 
+const PROGRESS_TEXT = {
+    progressError: 'Не удалось загрузить прогресс. Проверьте соединение и попробуйте снова.',
+    leaderboardError: 'Не удалось загрузить рейтинг. Попробуйте снова.',
+    noGroup: 'Вы ещё не добавлены в группу',
+    labsTitle: 'Прогресс по лабораторным работам',
+    leaderboardTitle: 'Рейтинг группы',
+} as const;
+
+// Прогресс и рейтинг грузятся независимо: каждый блок появляется по готовности, со своей ошибкой и повтором
 const ProgressPage: React.FC = () => {
-    const [progress, setProgress] = useState<GetMyProgressResponse | null>(null);
-    const [leaderboard, setLeaderboard] = useState<GetGroupLeaderboardResponse | null>(null);
-    const [loadingProgress, setLoadingProgress] = useState(true);
-    const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
-    const [errorProgress, setErrorProgress] = useState<string | null>(null);
-    const [errorLeaderboard, setErrorLeaderboard] = useState<string | null>(null);
+    const progressRequest = useApiResource<GetMyProgressResponse>('/public/api/v1/laboratories/progress/my', PROGRESS_TEXT.progressError);
+    const leaderboardRequest = useApiResource<GetGroupLeaderboardResponse>('/public/api/v1/laboratories/progress/leaderboard', PROGRESS_TEXT.leaderboardError);
+    const progress = progressRequest.data;
+    const leaderboard = leaderboardRequest.data;
+    const loadingLeaderboard = leaderboardRequest.loading;
 
-    useEffect(() => {
-        axiosInstance
-            .get<GetMyProgressResponse>('/public/api/v1/laboratories/progress/my')
-            .then(res => setProgress(res.data))
-            .catch(err => setErrorProgress(err?.response?.data?.message || 'Не удалось загрузить прогресс'))
-            .finally(() => setLoadingProgress(false));
+    const leaderboardCard = (
+        <div className="prog-leaderboard-card">
+            <h3 className="prog-leaderboard-card__title">{PROGRESS_TEXT.leaderboardTitle}</h3>
 
-        axiosInstance
-            .get<GetGroupLeaderboardResponse>('/public/api/v1/laboratories/progress/leaderboard')
-            .then(res => setLeaderboard(res.data))
-            .catch(() => setErrorLeaderboard('Рейтинг недоступен'))
-            .finally(() => setLoadingLeaderboard(false));
-    }, []);
+            {loadingLeaderboard ? (
+                <LeaderboardSkeleton variant="prog" />
+            ) : leaderboardRequest.error ? (
+                <ErrorBanner error={leaderboardRequest.error} onRetry={leaderboardRequest.reload} />
+            ) : !leaderboard || leaderboard.items.length === 0 ? (
+                <div className="prog-leaderboard-empty">{PROGRESS_TEXT.noGroup}</div>
+            ) : (
+                leaderboard.items.map(item => {
+                    const isMe   = item.isCurrentUser;
+                    const isTop3 = item.rank <= 3 && !isMe;
 
-    const isLoading = loadingProgress;
+                    return (
+                        <div
+                            key={item.studentId}
+                            className={`prog-leader-item${isMe ? ' prog-leader-item--me' : ''}`}
+                        >
+                            <span className={
+                                `prog-leader-item__rank` +
+                                (isMe   ? ' prog-leader-item__rank--me'   : '') +
+                                (isTop3 ? ' prog-leader-item__rank--top3' : '')
+                            }>
+                                #{item.rank}
+                            </span>
+                            <span className={`prog-leader-item__name${isMe ? ' prog-leader-item__name--me' : ''}`}>
+                                {isMe ? 'Вы' : item.fullName}
+                            </span>
+                            <span className={`prog-leader-item__points${isMe ? ' prog-leader-item__points--me' : ''}`}>
+                                {item.earnedPoints}
+                            </span>
+                        </div>
+                    );
+                })
+            )}
+        </div>
+    );
 
     return (
         <div className="prog-page">
-            {isLoading ? (
-                <ProgressSkeleton />
-            ) : errorProgress ? (
-                <div className="prog-error">{errorProgress}</div>
-            ) : !progress ? null : (
+            {progressRequest.loading ? (
+                <>
+                    <StatsSkeleton prefix="prog" />
+                    <ProgressOverallSkeleton />
+                    <div className="prog-columns">
+                        <div className="prog-labs-card">
+                            <h3 className="prog-labs-card__title">{PROGRESS_TEXT.labsTitle}</h3>
+                            <ProgressLabsSkeleton />
+                        </div>
+                        {leaderboardCard}
+                    </div>
+                </>
+            ) : !progress ? (
+                <>
+                    <ErrorBanner className="prog-error-banner" error={progressRequest.error} onRetry={progressRequest.reload} />
+                    <div className="prog-columns prog-columns--single">{leaderboardCard}</div>
+                </>
+            ) : (
                 <>
                     {/* ── Stat cards ── */}
                     <div className="prog-stats">
@@ -150,7 +198,7 @@ const ProgressPage: React.FC = () => {
                     <div className="prog-columns">
                         {/* Labs progress panel */}
                         <div className="prog-labs-card">
-                            <h3 className="prog-labs-card__title">Прогресс по лабораторным работам</h3>
+                            <h3 className="prog-labs-card__title">{PROGRESS_TEXT.labsTitle}</h3>
 
                             {progress.laboratories.length === 0 ? (
                                 <div className="prog-empty" style={{ padding: '20px 0' }}>
@@ -182,46 +230,7 @@ const ProgressPage: React.FC = () => {
                             )}
                         </div>
 
-                        {/* Leaderboard panel */}
-                        <div className="prog-leaderboard-card">
-                            <h3 className="prog-leaderboard-card__title">Рейтинг группы</h3>
-
-                            {loadingLeaderboard ? (
-                                <ListSkeleton variant="row" />
-                            ) : errorLeaderboard ? (
-                                <div className="prog-leaderboard-empty">{errorLeaderboard}</div>
-                            ) : !leaderboard || leaderboard.items.length === 0 ? (
-                                <div className="prog-leaderboard-empty">
-                                    Вы ещё не добавлены в группу
-                                </div>
-                            ) : (
-                                leaderboard.items.map(item => {
-                                    const isMe   = item.isCurrentUser;
-                                    const isTop3 = item.rank <= 3 && !isMe;
-
-                                    return (
-                                        <div
-                                            key={item.studentId}
-                                            className={`prog-leader-item${isMe ? ' prog-leader-item--me' : ''}`}
-                                        >
-                                            <span className={
-                                                `prog-leader-item__rank` +
-                                                (isMe   ? ' prog-leader-item__rank--me'   : '') +
-                                                (isTop3 ? ' prog-leader-item__rank--top3' : '')
-                                            }>
-                                                #{item.rank}
-                                            </span>
-                                            <span className={`prog-leader-item__name${isMe ? ' prog-leader-item__name--me' : ''}`}>
-                                                {isMe ? 'Вы' : item.fullName}
-                                            </span>
-                                            <span className={`prog-leader-item__points${isMe ? ' prog-leader-item__points--me' : ''}`}>
-                                                {item.earnedPoints}
-                                            </span>
-                                        </div>
-                                    );
-                                })
-                            )}
-                        </div>
+                        {leaderboardCard}
                     </div>
                 </>
             )}
