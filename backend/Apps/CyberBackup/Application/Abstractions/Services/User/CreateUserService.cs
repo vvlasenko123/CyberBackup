@@ -1,4 +1,5 @@
 using Infrastructure.Exceptions;
+using Application.Abstractions.Services.Auth;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.User.Contracts;
 using Application.DTO;
@@ -14,11 +15,14 @@ public class CreateUserService : ICreateUserService
 {
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHashService _passwordHashService;
+    private readonly IEmailConfirmationService _emailConfirmation;
 
     public CreateUserService(
         IUserRepository userRepository,
-        IPasswordHashService passwordHashService)
+        IPasswordHashService passwordHashService,
+        IEmailConfirmationService emailConfirmation)
     {
+        _emailConfirmation = emailConfirmation;
         _userRepository = userRepository;
         _passwordHashService = passwordHashService;
     }
@@ -55,6 +59,7 @@ public class CreateUserService : ICreateUserService
             vk: null);
 
         await _userRepository.CreateUserAsync(user, token);
+        await _emailConfirmation.TrySendAsync(user.Id, token);
         return user.Id;
     }
 }

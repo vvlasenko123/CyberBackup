@@ -11,6 +11,9 @@ var cases = new (string Name, Action<ILogger> Write, string[] Secrets)[]
     ("case-insensitive and URL-encoded parameter names", log => log.Information("GET {Url}",
         "/notification-hub?%61ccess%5Ftoken=sentinel-encoded-789&REFRESH_TOKEN=sentinel-uppercase-987"),
         ["sentinel-encoded-789", "sentinel-uppercase-987"]),
+    ("password reset link token in query", log => log.Information("GET {RequestPath}{QueryString}",
+        "/public/auth/password/reset/validate", "?token=sentinel-reset-123&safe=visible"),
+        ["sentinel-reset-123"]),
     ("named token and authorization properties", log => log.ForContext("AccessToken", "sentinel-property-123")
         .ForContext("Authorization", "Bearer sentinel-header-456").Information("Request accepted"),
         ["sentinel-property-123", "sentinel-header-456"]),
@@ -49,6 +52,34 @@ using (var logger = new LoggerConfiguration().Enrich.With<TokenRedactingEnricher
 if (control.Output is null || !control.Output.Contains("?page=2&search=student"))
     throw new Exception("Ordinary request logging changed unexpectedly");
 Console.WriteLine("PASS ordinary request logging is preserved");
+
+// CB-11: внешний приёмник (OTLP → Loki) получает исключение без токенов, trace id и span id сохраняются
+var exported = new RawSink();
+using (var logger = new LoggerConfiguration().Enrich.With<TokenRedactingEnricher>()
+           .WriteTo.Sink(new TokenRedactingSink(exported)).CreateLogger())
+using (var activity = new System.Diagnostics.Activity("check").Start())
+{
+    logger.Error(new InvalidOperationException("Failed /notification-hub?access_token=sentinel-otlp-123"),
+        "Request {Path}", "/notification-hub?access_token=sentinel-otlp-456");
+    var logEvent = exported.Event ?? throw new Exception("OTLP sink: no event");
+    var exceptionText = logEvent.Exception?.ToString() + logEvent.Exception?.Message;
+    if (exceptionText.Contains("sentinel-otlp-123")) throw new Exception("OTLP sink: token leaked in exception");
+    if (!exceptionText.Contains("InvalidOperationException")) throw new Exception("OTLP sink: exception type lost");
+    if (logEvent.Properties["Path"].ToString().Contains("sentinel-otlp-456")) throw new Exception("OTLP sink: token leaked in property");
+    if (logEvent.TraceId != activity.TraceId) throw new Exception("OTLP sink: trace id lost");
+    var console = new StringWriter();
+    new TokenRedactingTextFormatter().Format(logEvent, console);
+    if (!console.ToString().Contains("traceId " + activity.TraceId.ToHexString()))
+        throw new Exception("Console output has no traceId");
+}
+Console.WriteLine("PASS OTLP sink redacts exceptions and keeps trace context; console shows traceId");
+
+sealed class RawSink : ILogEventSink
+{
+    public LogEvent? Event { get; private set; }
+
+    public void Emit(LogEvent logEvent) => Event = logEvent;
+}
 
 sealed class CaptureSink : ILogEventSink
 {

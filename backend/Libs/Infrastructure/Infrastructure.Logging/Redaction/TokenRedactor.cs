@@ -12,6 +12,8 @@ internal static partial class TokenRedactor
         var normalized = name.Replace("_", "").Replace("-", "");
         return normalized.Equals("AccessToken", StringComparison.OrdinalIgnoreCase)
             || normalized.Equals("RefreshToken", StringComparison.OrdinalIgnoreCase)
+            // Одноразовые ссылки из писем (CB-20): GET /auth/password/reset/validate?token=…
+            || normalized.Equals("Token", StringComparison.OrdinalIgnoreCase)
             || normalized.Equals("Authorization", StringComparison.OrdinalIgnoreCase);
     }
 

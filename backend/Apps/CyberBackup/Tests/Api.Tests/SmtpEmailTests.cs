@@ -29,6 +29,21 @@ public sealed class SmtpEmailTests
     }
 
     [Fact]
+    public async Task Sender_transmits_HTML_and_text_alternatives()
+    {
+        await using var smtp = new LocalSmtpServer();
+        // Запас по времени: в общем прогоне на загруженной машине 5 секунд не всегда хватает
+        var sender = new SmtpEmailSender(Options.Create(Settings(smtp.Port, timeoutSeconds: 30)));
+        var id = await sender.SendAsync(new EmailMessage("recipient@example.com", "Восстановление пароля",
+            "<p>Ссылка &amp; кнопка</p>", "Ссылка и кнопка"), default);
+        var message = await smtp.Message.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(id, message.MessageId);
+        Assert.Equal("multipart/alternative", message.Body!.ContentType.MimeType);
+        Assert.Equal("Ссылка и кнопка", message.TextBody!.TrimEnd());
+        Assert.Equal("<p>Ссылка &amp; кнопка</p>", message.HtmlBody!.TrimEnd());
+    }
+
+    [Fact]
     public async Task Required_STARTTLS_never_falls_back_to_plaintext()
     {
         await using var smtp = new LocalSmtpServer();
@@ -78,9 +93,24 @@ public sealed class SmtpEmailTests
         Assert.Equal(valid, options.Validate(null, options).Succeeded);
     }
 
-    private static SmtpOptions Settings(int port, SmtpSecurity security = SmtpSecurity.None) => new() {
+    [Theory]
+    [InlineData("mailpit", "", true)]
+    [InlineData("localhost", "", true)]
+    [InlineData("smtp.example.com", "", false)]
+    [InlineData("mailpit", "user@example.com", false)]
+    public void Plaintext_SMTP_is_limited_to_local_relays_without_credentials(string host, string username, bool valid)
+    {
+        var options = new SmtpOptions {
+            Enabled = true, Host = host, Port = 1025, Security = SmtpSecurity.None,
+            Username = username, Password = username.Length > 0 ? "secret" : "",
+            FromAddress = "noreply@neolab.local",
+        };
+        Assert.Equal(valid, options.Validate(null, options).Succeeded);
+    }
+
+    private static SmtpOptions Settings(int port, SmtpSecurity security = SmtpSecurity.None, int timeoutSeconds = 5) => new() {
         Enabled = true, Host = "127.0.0.1", Port = port, Security = security,
-        FromAddress = "sender@example.com", FromName = "CyberBackup", TimeoutSeconds = 5,
+        FromAddress = "sender@example.com", FromName = "CyberBackup", TimeoutSeconds = timeoutSeconds,
     };
 
     // A disposable local SMTP peer proves the real MailKit wire exchange without external credentials.

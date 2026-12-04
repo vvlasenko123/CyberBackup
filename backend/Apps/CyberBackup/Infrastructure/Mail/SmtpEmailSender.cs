@@ -10,7 +10,17 @@ namespace Infrastructure.Mail;
 /// <summary>SMTP с обязательным TLS для внешних серверов; одно соединение на отправку.</summary>
 public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSender
 {
-    public async Task<string> SendAsync(string recipient, string subject, string text, CancellationToken cancellationToken)
+    public Task<string> SendAsync(string recipient, string subject, string text, CancellationToken cancellationToken) =>
+        SendAsync(recipient, subject, new TextPart("plain") { Text = text }, cancellationToken);
+
+    public Task<string> SendAsync(EmailMessage message, CancellationToken cancellationToken)
+    {
+        // Текстовая версия первой: почтовые клиенты показывают последнюю понятную им часть, то есть HTML
+        var body = new BodyBuilder { TextBody = message.TextBody, HtmlBody = message.HtmlBody }.ToMessageBody();
+        return SendAsync(message.Recipient, message.Subject, body, cancellationToken);
+    }
+
+    private async Task<string> SendAsync(string recipient, string subject, MimeEntity body, CancellationToken cancellationToken)
     {
         var settings = options.Value;
         if (!settings.Enabled) throw new EmailNotConfiguredException();
@@ -18,7 +28,7 @@ public sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSende
         message.From.Add(new MailboxAddress(settings.FromName, settings.FromAddress));
         message.To.Add(MailboxAddress.Parse(recipient));
         message.Subject = subject;
-        message.Body = new TextPart("plain") { Text = text };
+        message.Body = body;
         message.MessageId = MimeUtils.GenerateMessageId();
         message.Date = DateTimeOffset.UtcNow;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
