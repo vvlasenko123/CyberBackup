@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р—Р°РїСЂРѕСЃ СЃРїРёСЃРєР° Р»Р°Р±РѕСЂР°С‚РѕСЂРЅС‹С… РґР»СЏ РїСЂРµРїРѕРґР°РІР°С‚РµР»СЏ
+/// Запрос списка лабораторных для преподавателя
 /// </summary>
 public sealed record GetTeacherLaboratoryListRequest
 {
@@ -11,6 +11,11 @@ public sealed record GetTeacherLaboratoryListRequest
     public LaboratoryDifficulty? Difficulty { get; init; }
     public bool? IsPublished { get; init; }
     public string? Search { get; init; }
+
+    /// <summary>
+    /// true — только архив, иначе — только активные работы (CB-21)
+    /// </summary>
+    public bool? Archived { get; init; }
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 20;
 }
