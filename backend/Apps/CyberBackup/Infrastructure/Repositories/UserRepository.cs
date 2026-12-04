@@ -48,9 +48,80 @@ public sealed class UserRepository : IUserRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyCollection<Guid>?> CreateUsersAsync(IReadOnlyCollection<UserModel> users, Guid? groupId,
+        CancellationToken cancellationToken)
+    {
+        // Группа блокируется FOR SHARE до конца транзакции: её не удалят между проверкой и добавлением студентов
+        const string groupSql = "SELECT EXISTS (SELECT 1 FROM groups WHERE id = @GroupId FOR SHARE);";
+
+        // Один INSERT на всю пачку вместо проверки адреса, вставки и добавления в группу на каждого:
+        // занятые адреса отсекаются по ix_users_email_lower, членство — ux_user_groups_user_id_group_id
+        const string sql = """
+            WITH input AS (
+                SELECT * FROM unnest(@Ids, @Emails, @FullNames, @Passwords, @Roles, @MustChangePasswords, @CreatedAt)
+                    AS t(id, email, full_name, password, role, must_change_password, created_at)
+            ), inserted AS (
+                INSERT INTO users (id, email, full_name, password, role, is_active, must_change_password, created_by,
+                                   created_at, updated_at)
+                SELECT i.id, i.email, i.full_name, i.password, i.role, true, i.must_change_password, @CreatedBy,
+                       i.created_at, i.created_at
+                FROM input i
+                WHERE NOT EXISTS (SELECT 1 FROM users u WHERE LOWER(u.email) = LOWER(i.email))
+                RETURNING id
+            ), grouped AS (
+                INSERT INTO user_groups (user_id, group_id)
+                SELECT id, @GroupId FROM inserted WHERE @GroupId IS NOT NULL
+                ON CONFLICT DO NOTHING
+            )
+            SELECT id FROM inserted;
+            """;
+
+        if (users.Count == 0)
+        {
+            return [];
+        }
+
+        await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        if (groupId is not null && !await connection.QuerySingleAsync<bool>(new CommandDefinition(groupSql,
+                new { GroupId = groupId }, transaction, cancellationToken: cancellationToken)))
+        {
+            return null;
+        }
+
+        var created = (await connection.QueryAsync<Guid>(new CommandDefinition(sql, new
+        {
+            Ids = users.Select(x => x.Id).ToArray(),
+            Emails = users.Select(x => x.Email.Value).ToArray(),
+            FullNames = users.Select(x => x.FullName.Value).ToArray(),
+            Passwords = users.Select(x => x.Password.Value).ToArray(),
+            Roles = users.Select(x => (int)x.Role).ToArray(),
+            MustChangePasswords = users.Select(x => x.MustChangePassword).ToArray(),
+            CreatedAt = users.Select(x => x.CreatedAt).ToArray(),
+            CreatedBy = users.First().CreatedBy,
+            GroupId = groupId
+        }, transaction, cancellationToken: cancellationToken))).ToList();
+
+        await transaction.CommitAsync(cancellationToken);
+        return created;
+    }
+
+    /// <inheritdoc />
     public async Task UpdateUserAsync(UserModel userModel, CancellationToken cancellationToken)
     {
+        // Смена адреса снимает подтверждение и гасит ссылки, отправленные на прежний адрес (CB-20)
         const string sql = """
+                               WITH previous AS (
+                                   SELECT id, LOWER(email) <> LOWER(@Email) AS email_changed
+                                   FROM users
+                                   WHERE id = @Id
+                                   FOR UPDATE
+                               ), voided AS (
+                                   UPDATE user_action_tokens t SET used_at_utc = @UpdatedAt
+                                   FROM previous
+                                   WHERE previous.email_changed AND t.user_id = previous.id AND t.used_at_utc IS NULL
+                               )
                                UPDATE users
                                SET
                                    email = @Email,
@@ -59,8 +130,11 @@ public sealed class UserRepository : IUserRepository
                                    role = @Role,
                                    is_active = @IsActive,
                                    must_change_password = @MustChangePassword,
-                                   updated_at = @UpdatedAt
-                               WHERE id = @Id
+                                   updated_at = @UpdatedAt,
+                                   email_confirmed_at_utc = CASE WHEN previous.email_changed
+                                       THEN NULL ELSE users.email_confirmed_at_utc END
+                               FROM previous
+                               WHERE users.id = previous.id
                            """;
 
         await _connection.ExecuteAsync(sql, new
@@ -74,6 +148,18 @@ public sealed class UserRepository : IUserRepository
             userModel.MustChangePassword,
             userModel.UpdatedAt
         }, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task MarkEmailConfirmedAsync(Guid userId, DateTimeOffset confirmedAtUtc, CancellationToken cancellationToken)
+    {
+        const string sql = """
+                               UPDATE users
+                               SET email_confirmed_at_utc = COALESCE(email_confirmed_at_utc, @ConfirmedAtUtc)
+                               WHERE id = @UserId
+                           """;
+
+        await _connection.ExecuteAsync(sql, new { UserId = userId, ConfirmedAtUtc = confirmedAtUtc }, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -220,6 +306,7 @@ public sealed class UserRepository : IUserRepository
         PhoneNumber? phone,
         string? telegram,
         string? vk,
+        string? about,
         DateTimeOffset updatedAt,
         CancellationToken cancellationToken)
     {
@@ -229,6 +316,7 @@ public sealed class UserRepository : IUserRepository
                                    phone = @Phone,
                                    telegram = @Telegram,
                                    vk = @Vk,
+                                   about = @About,
                                    updated_at = @UpdatedAt
                                WHERE id = @UserId
                            """;
@@ -239,6 +327,7 @@ public sealed class UserRepository : IUserRepository
             Phone = phone?.Value,
             Telegram = telegram,
             Vk = vk,
+            About = about,
             UpdatedAt = updatedAt
         }, cancellationToken);
 
@@ -264,7 +353,8 @@ public sealed class UserRepository : IUserRepository
                                    avatar_updated_at AS AvatarUpdatedAt,
                                    phone AS Phone,
                                    telegram AS Telegram,
-                                   vk AS Vk
+                                   vk AS Vk,
+                                   about AS About
                                FROM users
                                WHERE id = @Id
                                LIMIT 1;
@@ -300,7 +390,8 @@ public sealed class UserRepository : IUserRepository
                                    avatar_updated_at AS AvatarUpdatedAt,
                                    phone AS Phone,
                                    telegram AS Telegram,
-                                   vk AS Vk
+                                   vk AS Vk,
+                                   about AS About
                                FROM users
                                ORDER BY created_at DESC;
                            """;
@@ -315,6 +406,134 @@ public sealed class UserRepository : IUserRepository
             .Where(x => x is not null)
             .Select(x => x!)
             .ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<(IReadOnlyCollection<UserModel> Items, int TotalCount)> GetPageAsync(int offset, int limit,
+        string? likePattern, CancellationToken cancellationToken)
+    {
+        // Без поиска страница читается по ix_users_role_created_at в нужном порядке; с поиском — фильтр по строкам
+        // таблицы (пользователей тысячи, а не миллионы), подстрочный индекс потребовал бы расширения pg_trgm
+        const string filter = """
+                                  WHERE @Pattern IS NULL
+                                     OR LOWER(full_name) LIKE @Pattern ESCAPE '\'
+                                     OR LOWER(email) LIKE @Pattern ESCAPE '\'
+                              """;
+        const string sql = $"""
+                               SELECT COUNT(*) FROM users {filter};
+                               SELECT
+                                   id AS Id,
+                                   email AS Email,
+                                   full_name AS FullName,
+                                   password AS Password,
+                                   role AS Role,
+                                   is_active AS IsActive,
+                                   must_change_password AS MustChangePassword,
+                                   created_by AS CreatedBy,
+                                   created_at AS CreatedAt,
+                                   updated_at AS UpdatedAt,
+                                   avatar_path AS AvatarPath,
+                                   avatar_updated_at AS AvatarUpdatedAt,
+                                   phone AS Phone,
+                                   telegram AS Telegram,
+                                   vk AS Vk,
+                                   about AS About
+                               FROM users
+                               {filter}
+                               ORDER BY role DESC, created_at DESC, id
+                               OFFSET @Offset LIMIT @Limit;
+                           """;
+
+        await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
+        using var grid = await connection.QueryMultipleAsync(new CommandDefinition(sql,
+            new { Pattern = likePattern, Offset = offset, Limit = limit }, cancellationToken: cancellationToken));
+        var total = await grid.ReadSingleAsync<int>();
+        var items = (await grid.ReadAsync<UserDbModel>()).Select(MapToModel).ToList();
+
+        return (items, total);
+    }
+
+    /// <inheritdoc />
+    public async Task<UserListPage> GetListPageAsync(UserListFilter filter, CancellationToken cancellationToken)
+    {
+        // Без группы и поиска страница идёт по ix_users_role_created_at; группа — по ux_user_groups_user_id_group_id
+        // и первичному ключу teacher_groups; счётчики вкладок — один GROUP BY по тому же фильтру без роли
+        const string where = """
+                                 WHERE (@Pattern IS NULL
+                                        OR LOWER(u.full_name) LIKE @Pattern ESCAPE '\'
+                                        OR LOWER(u.email) LIKE @Pattern ESCAPE '\')
+                                   AND (@GroupId::uuid IS NULL
+                                        OR EXISTS (SELECT 1 FROM user_groups ug WHERE ug.user_id = u.id AND ug.group_id = @GroupId)
+                                        OR EXISTS (SELECT 1 FROM teacher_groups tg WHERE tg.teacher_id = u.id AND tg.group_id = @GroupId))
+                             """;
+        const string roleFilter = "AND (@Roles::int[] IS NULL OR u.role = ANY(@Roles))";
+        const string sql = $"""
+                               SELECT u.role AS "Role", COUNT(*)::int AS "Count" FROM users u {where} GROUP BY u.role;
+                               SELECT COUNT(*) FROM users u {where} {roleFilter};
+                               SELECT
+                                   u.id AS Id,
+                                   u.email AS Email,
+                                   u.full_name AS FullName,
+                                   u.password AS Password,
+                                   u.role AS Role,
+                                   u.is_active AS IsActive,
+                                   u.must_change_password AS MustChangePassword,
+                                   u.created_by AS CreatedBy,
+                                   u.created_at AS CreatedAt,
+                                   u.updated_at AS UpdatedAt,
+                                   u.avatar_path AS AvatarPath,
+                                   u.avatar_updated_at AS AvatarUpdatedAt,
+                                   u.phone AS Phone,
+                                   u.telegram AS Telegram,
+                                   u.vk AS Vk,
+                                   u.about AS About
+                               FROM users u
+                               {where} {roleFilter}
+                               ORDER BY u.role DESC, u.created_at DESC, u.id
+                               OFFSET @Offset LIMIT @Limit;
+                           """;
+
+        var roles = filter.Roles is { Count: > 0 } ? filter.Roles.Select(x => (int)x).ToArray() : null;
+        await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
+        Dictionary<UserRole, int> counts;
+        int total;
+        List<UserModel> items;
+        using (var grid = await connection.QueryMultipleAsync(new CommandDefinition(sql,
+                   new { Pattern = filter.LikePattern, filter.GroupId, Roles = roles, filter.Offset, filter.Limit },
+                   cancellationToken: cancellationToken)))
+        {
+            counts = (await grid.ReadAsync<(int Role, int Count)>()).ToDictionary(x => (UserRole)x.Role, x => x.Count);
+            total = await grid.ReadSingleAsync<int>();
+            items = (await grid.ReadAsync<UserDbModel>()).Select(MapToModel).Where(x => x is not null).Select(x => x!).ToList();
+        }
+
+        // Группы только строк страницы: студент — по user_groups, преподаватель — по teacher_groups
+        var ids = items.Select(x => x.Id).ToArray();
+        var groups = new List<(Guid UserId, string Name)>();
+        if (ids.Length > 0) groups.AddRange(await connection.QueryAsync<(Guid UserId, string Name)>(new CommandDefinition("""
+            SELECT ug.user_id AS "UserId", g.name AS "Name" FROM user_groups ug JOIN groups g ON g.id = ug.group_id
+            WHERE ug.user_id = ANY(@Ids)
+            UNION
+            SELECT tg.teacher_id, g.name FROM teacher_groups tg JOIN groups g ON g.id = tg.group_id
+            WHERE tg.teacher_id = ANY(@Ids)
+            ORDER BY 2;
+            """, new { Ids = ids }, cancellationToken: cancellationToken)));
+
+        var names = groups.GroupBy(x => x.UserId)
+            .ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Select(g => g.Name).ToList());
+        return new UserListPage(items, total, names, counts);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<string, string>> GetFullNamesByEmailsAsync(IReadOnlyCollection<string> emails,
+        CancellationToken cancellationToken)
+    {
+        if (emails.Count == 0) return new Dictionary<string, string>();
+        // ix_users_email_lower: один проход по индексу на все адреса файла
+        var rows = await _connection.QueryAsync<(string Email, string FullName)>("""
+            SELECT LOWER(email) AS "Email", full_name AS "FullName" FROM users WHERE LOWER(email) = ANY(@Emails);
+            """, new { Emails = emails.Select(x => x.ToLowerInvariant()).Distinct().ToArray() }, cancellationToken);
+        return rows.GroupBy(x => x.Email).ToDictionary(x => x.Key, x => x.First().FullName);
     }
 
     /// <inheritdoc />
@@ -382,7 +601,8 @@ public sealed class UserRepository : IUserRepository
                                    avatar_updated_at AS AvatarUpdatedAt,
                                    phone AS Phone,
                                    telegram AS Telegram,
-                                   vk AS Vk
+                                   vk AS Vk,
+                                   about AS About
                                FROM users
                                WHERE LOWER(email) = LOWER(@Email)
                                LIMIT 1;
@@ -478,7 +698,8 @@ public sealed class UserRepository : IUserRepository
             avatarUpdatedAt: user.AvatarUpdatedAt,
             phone: PhoneNumber.TryParse(user.Phone, out var phone) ? phone : null,
             telegram: user.Telegram,
-            vk: user.Vk);
+            vk: user.Vk,
+            about: user.About);
     }
 
     private sealed class AvatarStateDbModel

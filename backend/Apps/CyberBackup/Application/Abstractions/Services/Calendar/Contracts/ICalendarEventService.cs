@@ -22,17 +22,17 @@ public interface ICalendarEventService
     /// <summary>
     /// Получить все события календаря
     /// </summary>
-    Task<IReadOnlyCollection<CalendarEventModel>> GetAll(CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<CalendarEventModel>> GetAll(CalendarEventRange? range, CancellationToken cancellationToken);
 
     /// <summary>
     /// Получить события видимые студенту
     /// </summary>
-    Task<IReadOnlyCollection<CalendarEventModel>> GetStudentEvents(Guid studentId, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<CalendarEventModel>> GetStudentEvents(Guid studentId, CalendarEventRange? range, CancellationToken cancellationToken);
 
     /// <summary>
     /// Получить события преподавателя: свои + админские
     /// </summary>
-    Task<IReadOnlyCollection<CalendarEventModel>> GetTeacherEvents(Guid teacherId, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<CalendarEventModel>> GetTeacherEvents(Guid teacherId, CalendarEventRange? range, CancellationToken cancellationToken);
 
     /// <summary>
     /// Удалить событие календаря. Если isAdmin = true — удаляет без проверки владельца.

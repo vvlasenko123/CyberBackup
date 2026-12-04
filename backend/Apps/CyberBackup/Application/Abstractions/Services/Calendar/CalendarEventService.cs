@@ -76,21 +76,21 @@ public sealed class CalendarEventService : ICalendarEventService
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyCollection<CalendarEventModel>> GetAll(CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<CalendarEventModel>> GetAll(CalendarEventRange? range, CancellationToken cancellationToken)
     {
-        return await _calendarEventRepository.GetAllAsync(cancellationToken);
+        return await _calendarEventRepository.GetAllAsync(range, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyCollection<CalendarEventModel>> GetStudentEvents(Guid studentId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<CalendarEventModel>> GetStudentEvents(Guid studentId, CalendarEventRange? range, CancellationToken cancellationToken)
     {
-        return await _calendarEventRepository.GetStudentEventsAsync(studentId, cancellationToken);
+        return await _calendarEventRepository.GetStudentEventsAsync(studentId, range, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyCollection<CalendarEventModel>> GetTeacherEvents(Guid teacherId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<CalendarEventModel>> GetTeacherEvents(Guid teacherId, CalendarEventRange? range, CancellationToken cancellationToken)
     {
-        return await _calendarEventRepository.GetTeacherEventsAsync(teacherId, cancellationToken);
+        return await _calendarEventRepository.GetTeacherEventsAsync(teacherId, range, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -136,34 +136,40 @@ public sealed class CalendarEventService : ICalendarEventService
         var startsLocal = calendarEvent.StartsAtUtc.ToOffset(TimeSpan.FromHours(3));
         var message = $"{calendarEvent.Title} — {startsLocal:dd.MM.yyyy HH:mm}";
         var nowUtc = DateTimeOffset.UtcNow;
+        var notifications = recipientIds
+            .Where(recipientId => recipientId != creatorId)
+            .Select(recipientId => new NotificationModel(UUIDNext.Uuid.NewSequential(), recipientId, calendarEvent.Id,
+                title, message, false, nowUtc))
+            .ToList();
+        if (notifications.Count == 0) return;
 
-        foreach (var recipientId in recipientIds)
+        // Событие администратора получают все студенты и преподаватели: одна вставка вместо запроса на каждого
+        try
         {
-            if (recipientId == creatorId) continue;
+            await _notificationRepository.CreateManyAsync(notifications, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Событие уже создано: без сохранённых уведомлений не доставляем и push, чтобы история совпадала с ними
+            _logger.LogWarning(exception, "Не удалось сохранить уведомления о событии {CalendarEventId} ({Count} получателей)",
+                calendarEvent.Id, notifications.Count);
+            return;
+        }
 
+        foreach (var notification in notifications)
+        {
             try
             {
-                var notification = new NotificationModel(
-                    id: UUIDNext.Uuid.NewSequential(),
-                    userId: recipientId,
-                    calendarEventId: calendarEvent.Id,
-                    title: title,
-                    message: message,
-                    isRead: false,
-                    createdAtUtc: nowUtc);
-
-                await _notificationRepository.CreateAsync(notification, cancellationToken);
-
                 var dto = new NotificationMessageDto(notification.Id, title, message, nowUtc);
-                await _notificationPush.SendToUserAsync(recipientId, dto, cancellationToken);
+                await _notificationPush.SendToUserAsync(notification.UserId, dto, cancellationToken);
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 _logger.LogWarning(
                     exception,
                     "Не удалось отправить уведомление о событии {CalendarEventId} пользователю {RecipientId}",
                     calendarEvent.Id,
-                    recipientId);
+                    notification.UserId);
             }
         }
     }

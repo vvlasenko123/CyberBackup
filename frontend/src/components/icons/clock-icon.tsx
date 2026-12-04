@@ -1,6 +1,6 @@
 import { forwardRef, useImperativeHandle } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
-import { motion, useAnimate } from "motion/react";
+import { m, useAnimate } from "motion/react";
 
 const ClockIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
   ({ size = 24, color = "currentColor", strokeWidth = 2, className = "" }, ref) => {
@@ -17,7 +17,7 @@ const ClockIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
     useImperativeHandle(ref, () => ({ startAnimation: start, stopAnimation: stop }));
 
     return (
-      <motion.svg
+      <m.svg
         ref={scope}
         xmlns="http://www.w3.org/2000/svg"
         width={size} height={size} viewBox="0 0 24 24"
@@ -26,10 +26,10 @@ const ClockIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
         className={`${className} cursor-pointer`}
         onHoverStart={start} onHoverEnd={stop}
       >
-        <motion.path stroke="none" d="M0 0h24v24H0z" fill="none" />
-        <motion.path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" className="clock-body" />
-        <motion.path d="M12 7v5l3 3" className="clock-hands" />
-      </motion.svg>
+        <m.path stroke="none" d="M0 0h24v24H0z" fill="none" />
+        <m.path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" className="clock-body" />
+        <m.path d="M12 7v5l3 3" className="clock-hands" />
+      </m.svg>
     );
   }
 );

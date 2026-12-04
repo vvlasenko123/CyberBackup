@@ -54,6 +54,37 @@ public sealed class GroupRepository : IGroupRepository
     }
 
     /// <inheritdoc />
+    public async Task<Application.DTO.Laboratories.PagedResultDto<GetGroupListItemDto>> GetGroupsPageAsync(
+        Application.DTO.PageQuery page, CancellationToken cancellationToken)
+    {
+        // Сначала страница групп по названию (ix_groups_name_id), затем счётчики только для неё:
+        // студенты — ix_user_groups_group_id_user_id; teacher_groups мала (сотни строк), её читает seq scan
+        const string sql = """
+                           SELECT COUNT(*) FROM groups;
+                           WITH page AS (
+                               SELECT id, name, created_at FROM groups ORDER BY name, id OFFSET @Offset LIMIT @Limit
+                           )
+                           SELECT
+                               p.id         AS "Id",
+                               p.name       AS "Name",
+                               p.created_at AS "CreatedAt",
+                               (SELECT COUNT(*) FROM user_groups ug JOIN users u ON u.id = ug.user_id
+                                WHERE ug.group_id = p.id) AS "StudentCount",
+                               (SELECT COUNT(*) FROM teacher_groups tg JOIN users u ON u.id = tg.teacher_id
+                                WHERE tg.group_id = p.id) AS "TeacherCount"
+                           FROM page p
+                           ORDER BY p.name, p.id;
+                           """;
+
+        await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
+        using var grid = await connection.QueryMultipleAsync(new CommandDefinition(sql,
+            new { page.Offset, Limit = page.PageSize }, cancellationToken: cancellationToken));
+        var total = await grid.ReadSingleAsync<int>();
+        var items = (await grid.ReadAsync<GetGroupListItemDto>()).ToList();
+        return new(items, total, page.Page, page.PageSize);
+    }
+
+    /// <inheritdoc />
     public async Task<GetGroupDetailsResponse?> GetGroupDetailsAsync(Guid groupId, CancellationToken cancellationToken)
     {
         await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
@@ -175,6 +206,34 @@ public sealed class GroupRepository : IGroupRepository
     }
 
     /// <inheritdoc />
+    public async Task<Application.DTO.Laboratories.PagedResultDto<GroupMemberDto>> GetUngroupedStudentsPageAsync(
+        Application.DTO.PageQuery page, string? likePattern, CancellationToken cancellationToken)
+    {
+        // ix_users_students_full_name (частичный, role = 0) отдаёт студентов по ФИО, NOT EXISTS — ux_user_groups_user_id_group_id
+        const string filter = """
+                              FROM users u
+                              WHERE u.role = 0
+                                AND NOT EXISTS (SELECT 1 FROM user_groups ug WHERE ug.user_id = u.id)
+                                AND (@Pattern IS NULL OR LOWER(u.full_name) LIKE @Pattern ESCAPE '\'
+                                     OR LOWER(u.email) LIKE @Pattern ESCAPE '\')
+                              """;
+        const string sql = $"""
+                            SELECT COUNT(*) {filter};
+                            SELECT u.id AS "UserId", u.full_name AS "FullName", u.email AS "Email"
+                            {filter}
+                            ORDER BY u.full_name, u.id
+                            OFFSET @Offset LIMIT @Limit;
+                            """;
+
+        await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
+        using var grid = await connection.QueryMultipleAsync(new CommandDefinition(sql,
+            new { Pattern = likePattern, page.Offset, Limit = page.PageSize }, cancellationToken: cancellationToken));
+        var total = await grid.ReadSingleAsync<int>();
+        var items = (await grid.ReadAsync<GroupMemberDto>()).ToList();
+        return new(items, total, page.Page, page.PageSize);
+    }
+
+    /// <inheritdoc />
     public async Task AddStudentToGroupAsync(Guid groupId, Guid userId, CancellationToken cancellationToken)
     {
         await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
@@ -273,4 +332,48 @@ public sealed class GroupRepository : IGroupRepository
             "DELETE FROM teacher_groups WHERE teacher_id = @UserId AND group_id = @GroupId;",
             new { UserId = userId, GroupId = groupId },
             cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyCollection<GroupLaboratoryDto>?> GetGroupLaboratoriesAsync(Guid groupId, int limit,
+        CancellationToken cancellationToken)
+    {
+        // Работы: явно назначенные группе (laboratory_groups) и открытые всем опубликованные; архивные и удалённые
+        // не показываются. Сдача считается одним проходом по отчётам каждой работы (ix_laboratory_reports_work_status)
+        // с отбором студентов группы по ux_user_groups_user_id_group_id
+        const string sql = """
+            SELECT EXISTS (SELECT 1 FROM groups WHERE id = @GroupId);
+            SELECT
+                lw.id AS "LaboratoryId",
+                lw.title AS "Title",
+                lw.deadline_at_utc AS "DeadlineAtUtc",
+                lw.is_published AS "IsPublished",
+                NOT lw.restrict_to_groups AS "AssignedToAll",
+                members.total AS "Students",
+                COALESCE(progress.submitted, 0) AS "Submitted",
+                COALESCE(progress.accepted, 0) AS "Accepted"
+            FROM laboratory_works lw
+            CROSS JOIN (
+                SELECT COUNT(*)::int AS total FROM user_groups ug JOIN users u ON u.id = ug.user_id AND u.role = 0
+                WHERE ug.group_id = @GroupId
+            ) members
+            LEFT JOIN LATERAL (
+                SELECT COUNT(*) FILTER (WHERE r.status IN (1, 2, 3, 4))::int AS submitted,
+                       COUNT(*) FILTER (WHERE r.status = 4)::int AS accepted
+                FROM laboratory_reports r
+                JOIN user_groups ug ON ug.user_id = r.student_id AND ug.group_id = @GroupId
+                WHERE r.laboratory_work_id = lw.id
+            ) progress ON true
+            WHERE lw.delete_date_utc IS NULL AND lw.archived_at_utc IS NULL
+              AND (EXISTS (SELECT 1 FROM laboratory_groups lg WHERE lg.laboratory_work_id = lw.id AND lg.group_id = @GroupId)
+                   OR (NOT lw.restrict_to_groups AND lw.is_published))
+            ORDER BY lw.deadline_at_utc NULLS LAST, lw.title, lw.id
+            LIMIT @Limit;
+            """;
+
+        await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
+        using var grid = await connection.QueryMultipleAsync(new CommandDefinition(sql,
+            new { GroupId = groupId, Limit = limit }, cancellationToken: cancellationToken));
+        if (!await grid.ReadSingleAsync<bool>()) return null;
+        return (await grid.ReadAsync<GroupLaboratoryDto>()).ToList();
+    }
 }

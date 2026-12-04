@@ -1,6 +1,6 @@
 import { forwardRef, useImperativeHandle, useCallback } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
-import { motion, useAnimate } from "motion/react";
+import { m, useAnimate } from "motion/react";
 
 const UsersIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
   ({ size = 24, color = "currentColor", strokeWidth = 2, className = "" }, ref) => {
@@ -19,7 +19,7 @@ const UsersIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
     useImperativeHandle(ref, () => ({ startAnimation: start, stopAnimation: stop }));
 
     return (
-      <motion.svg
+      <m.svg
         ref={scope}
         xmlns="http://www.w3.org/2000/svg"
         width={size} height={size} viewBox="0 0 24 24"
@@ -29,15 +29,15 @@ const UsersIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
         onHoverStart={start} onHoverEnd={stop}
       >
         <path stroke="none" d="M0 0h24v24H0z" fill="none" />
-        <motion.g className="user-primary">
+        <m.g className="user-primary">
           <path d="M9 7m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" />
           <path d="M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2" />
-        </motion.g>
-        <motion.g className="user-secondary">
+        </m.g>
+        <m.g className="user-secondary">
           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
           <path d="M21 21v-2a4 4 0 0 0 -3 -3.85" />
-        </motion.g>
-      </motion.svg>
+        </m.g>
+      </m.svg>
     );
   }
 );

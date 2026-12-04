@@ -1,6 +1,6 @@
 import { forwardRef, useImperativeHandle, useCallback } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
-import { motion, useAnimate } from "motion/react";
+import { m, useAnimate } from "motion/react";
 
 const LogoutIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
   ({ size = 24, color = "currentColor", strokeWidth = 2, className = "" }, ref) => {
@@ -18,13 +18,13 @@ const LogoutIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
     useImperativeHandle(ref, () => ({ startAnimation: start, stopAnimation: stop }));
 
     return (
-      <motion.div ref={scope} className={`inline-flex cursor-pointer ${className}`} onHoverStart={start} onHoverEnd={stop}>
+      <m.div ref={scope} className={`inline-flex cursor-pointer ${className}`} onHoverStart={start} onHoverEnd={stop}>
         <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
-          <motion.path className="logout-door" style={{ transformOrigin: "50% 50%" }} d="M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2" />
-          <motion.path className="logout-arrow" d="M9 12h12" />
-          <motion.path className="logout-arrow-bottom" d="M18 15l3 -3l-3 -3" />
+          <m.path className="logout-door" style={{ transformOrigin: "50% 50%" }} d="M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2" />
+          <m.path className="logout-arrow" d="M9 12h12" />
+          <m.path className="logout-arrow-bottom" d="M18 15l3 -3l-3 -3" />
         </svg>
-      </motion.div>
+      </m.div>
     );
   }
 );

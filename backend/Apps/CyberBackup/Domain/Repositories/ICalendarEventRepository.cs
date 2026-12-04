@@ -18,9 +18,9 @@ public interface ICalendarEventRepository
     Task<IReadOnlyCollection<CalendarEventModel>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Получить все события календаря
+    /// Получить все события календаря; <paramref name="range"/> — только пересекающиеся с окном
     /// </summary>
-    Task<IReadOnlyCollection<CalendarEventModel>> GetAllAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<CalendarEventModel>> GetAllAsync(CalendarEventRange? range, CancellationToken cancellationToken);
     
     /// <summary>
     /// Получить события для уведомления
@@ -45,10 +45,10 @@ public interface ICalendarEventRepository
     /// <summary>
     /// Получить события видимые студенту: созданные его преподами + созданные администраторами
     /// </summary>
-    Task<IReadOnlyCollection<CalendarEventModel>> GetStudentEventsAsync(Guid studentId, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<CalendarEventModel>> GetStudentEventsAsync(Guid studentId, CalendarEventRange? range, CancellationToken cancellationToken);
 
     /// <summary>
     /// Получить события преподавателя: собственные + созданные администраторами
     /// </summary>
-    Task<IReadOnlyCollection<CalendarEventModel>> GetTeacherEventsAsync(Guid teacherId, CancellationToken cancellationToken);
+    Task<IReadOnlyCollection<CalendarEventModel>> GetTeacherEventsAsync(Guid teacherId, CalendarEventRange? range, CancellationToken cancellationToken);
 }

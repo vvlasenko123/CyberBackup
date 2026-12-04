@@ -13,6 +13,11 @@ public interface INotificationRepository
     Task CreateAsync(NotificationModel notification, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Создать уведомления пачкой: один оператор INSERT вместо запроса на каждого получателя
+    /// </summary>
+    Task CreateManyAsync(IReadOnlyCollection<NotificationModel> notifications, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Получить последние уведомления пользователя
     /// </summary>
     Task<IReadOnlyCollection<NotificationModel>> GetForUserAsync(Guid userId, int limit, CancellationToken cancellationToken);

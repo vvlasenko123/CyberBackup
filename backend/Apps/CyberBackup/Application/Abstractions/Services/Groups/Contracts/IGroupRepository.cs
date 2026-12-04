@@ -12,6 +12,9 @@ public interface IGroupRepository
     /// <summary>Получить список всех групп с количеством участников</summary>
     Task<IReadOnlyCollection<GetGroupListItemDto>> GetGroupsAsync(CancellationToken cancellationToken);
 
+    /// <summary>Страница групп по названию с числом студентов и преподавателей</summary>
+    Task<Application.DTO.Laboratories.PagedResultDto<GetGroupListItemDto>> GetGroupsPageAsync(Application.DTO.PageQuery page, CancellationToken cancellationToken);
+
     /// <summary>Получить детали группы вместе со студентами и преподавателями</summary>
     Task<GetGroupDetailsResponse?> GetGroupDetailsAsync(Guid groupId, CancellationToken cancellationToken);
 
@@ -26,6 +29,10 @@ public interface IGroupRepository
 
     /// <summary>Получить студентов, не состоящих ни в одной группе</summary>
     Task<IReadOnlyCollection<GroupMemberDto>> GetUngroupedStudentsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Страница студентов без группы по ФИО, с поиском по ФИО и почте</summary>
+    Task<Application.DTO.Laboratories.PagedResultDto<GroupMemberDto>> GetUngroupedStudentsPageAsync(Application.DTO.PageQuery page, string? likePattern,
+        CancellationToken cancellationToken);
 
     /// <summary>Добавить студента в группу (убирает из предыдущей группы)</summary>
     Task AddStudentToGroupAsync(Guid groupId, Guid userId, CancellationToken cancellationToken);
@@ -44,4 +51,9 @@ public interface IGroupRepository
 
     /// <summary>Снять преподавателя с группы</summary>
     Task RemoveTeacherFromGroupAsync(Guid groupId, Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Работы группы со сроком и сдачей; null — группы нет. Не больше <paramref name="limit"/> строк
+    /// </summary>
+    Task<IReadOnlyCollection<GroupLaboratoryDto>?> GetGroupLaboratoriesAsync(Guid groupId, int limit, CancellationToken cancellationToken);
 }

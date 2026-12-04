@@ -21,12 +21,13 @@ public sealed partial class PostgresConnection
     }
 
     /// <summary>
-    /// Выполнение команды
+    /// Выполнение команды. Токен отмены доходит до Npgsql (CB-13): при обрыве запроса клиентом команда
+    /// отменяется на сервере, а соединение возвращается в пул, а не держится до конца запроса
     /// </summary>
     public async Task<int> ExecuteAsync(string sql, object? param, CancellationToken token)
     {
         await using var connection = await CreateConnectionAsync(token);
-        return await connection.ExecuteAsync(sql, param);
+        return await connection.ExecuteAsync(new CommandDefinition(sql, param, cancellationToken: token));
     }
 
     /// <summary>
@@ -35,7 +36,7 @@ public sealed partial class PostgresConnection
     public async Task<IReadOnlyCollection<T>> QueryAsync<T>(string sql, object? param, CancellationToken token)
     {
         await using var connection = await CreateConnectionAsync(token);
-        var result = await connection.QueryAsync<T>(sql, param);
+        var result = await connection.QueryAsync<T>(new CommandDefinition(sql, param, cancellationToken: token));
 
         return result.ToList();
     }
@@ -46,6 +47,6 @@ public sealed partial class PostgresConnection
     public async Task<T?> QueryFirstOrDefaultAsync<T>(string sql, object? param, CancellationToken token)
     {
         await using var connection = await CreateConnectionAsync(token);
-        return await connection.QueryFirstOrDefaultAsync<T>(sql, param);
+        return await connection.QueryFirstOrDefaultAsync<T>(new CommandDefinition(sql, param, cancellationToken: token));
     }
 }

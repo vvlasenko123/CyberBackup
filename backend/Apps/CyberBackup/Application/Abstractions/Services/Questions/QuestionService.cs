@@ -2,6 +2,8 @@ using Infrastructure.Exceptions;
 using Microsoft.Extensions.Logging;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.Calendar.Contracts;
+using Application.Abstractions.Services.Files;
+using Application.Abstractions.Services.Laboratories;
 using Application.Abstractions.Services.Questions.Contracts;
 using Application.DTO.Calendar;
 using Application.DTO.Laboratories;
@@ -15,6 +17,11 @@ namespace Application.Abstractions.Services.Questions;
 /// <inheritdoc />
 public sealed class QuestionService : IQuestionService
 {
+    /// <summary>Лимиты вложений по макету (стр. 138): до 5 файлов по 10 МБ</summary>
+    public const int MaxAttachments = 5;
+    public const long MaxAttachmentBytes = 10 * 1024 * 1024;
+    private const int MaxIdempotencyKeyLength = 64;
+
     private readonly ILogger<QuestionService> _logger;
     private readonly IQuestionAttachmentStorage _attachmentStorage;
     private readonly IQuestionRepository _repository;
@@ -44,6 +51,9 @@ public sealed class QuestionService : IQuestionService
         return _repository.GetMyQuestionsAsync(user.UserId, ct);
     }
 
+    public Task<Application.DTO.Laboratories.PagedResultDto<QuestionListItemDto>> GetMyQuestionsPageAsync(Application.DTO.PageQuery page, CancellationToken ct)
+        => _repository.GetMyQuestionsPageAsync(_jwtService.GetCurrentUser().UserId, page, ct);
+
     public async Task<QuestionDetailDto> GetMyQuestionDetailAsync(Guid questionId, CancellationToken ct)
     {
         var user = _jwtService.GetCurrentUser();
@@ -58,16 +68,18 @@ public sealed class QuestionService : IQuestionService
             throw new QuestionException(ErrorCodes.QuestionInvalid, "Тема должна содержать до 255 символов, описание — до 3000 символов");
 
         var user = _jwtService.GetCurrentUser();
-        var questionId = await _repository.CreateQuestionAsync(user.UserId, request, ct);
+        // Привязка по работе проверяется в том же SQL, что и вставка: чужая или скрытая работа — как несуществующая
+        var created = await _repository.CreateQuestionAsync(user.UserId, request, ct)
+                      ?? throw new LaboratoryException(ErrorCodes.LaboratoryNotFound, "Лабораторная работа не найдена");
 
         // Уведомляем всех преподавателей групп этого студента
         await NotifyTeachersAsync(
             studentId: user.UserId,
             title: "Новый вопрос",
-            message: $"Студент задал новый вопрос{(request.LaboratoryTitle is not null ? $" по теме «{request.LaboratoryTitle}»" : "")}",
+            message: $"Студент задал новый вопрос{(created.LaboratoryTitle is not null ? $" по теме «{created.LaboratoryTitle}»" : "")}",
             ct);
 
-        return questionId;
+        return created.Id;
     }
 
     public async Task CloseMyQuestionAsync(Guid questionId, CancellationToken ct)
@@ -100,12 +112,13 @@ public sealed class QuestionService : IQuestionService
     public async Task ReplyToQuestionAsync(Guid questionId, ReplyToQuestionRequest request, CancellationToken ct, IReadOnlyList<UploadQuestionAttachmentDto>? files = null)
     {
         var user = _jwtService.GetCurrentUser();
+        if (await IsReplayAsync(user.UserId, request.IdempotencyKey, ct)) return;
         request = await PrepareMessageAsync(questionId, request, files, ct);
         Guid studentId;
         try
         {
             var result = await _repository.ReplyToQuestionAsync(questionId, user.UserId, IsAdmin(user), request, ct);
-            if (!result.Success) throw new QuestionException(ErrorCodes.QuestionNotFound, "Вопрос не найден или уже закрыт");
+            if (!await EnsureSavedAsync(result.Result, request)) return;
             studentId = result.StudentId;
         }
         catch
@@ -140,11 +153,12 @@ public sealed class QuestionService : IQuestionService
     public async Task SendStudentMessageAsync(Guid questionId, ReplyToQuestionRequest request, CancellationToken ct, IReadOnlyList<UploadQuestionAttachmentDto>? files = null)
     {
         var user = _jwtService.GetCurrentUser();
+        if (await IsReplayAsync(user.UserId, request.IdempotencyKey, ct)) return;
         request = await PrepareMessageAsync(questionId, request, files, ct);
         try
         {
-            var ok = await _repository.SendStudentMessageAsync(questionId, user.UserId, request, ct);
-            if (!ok) throw new QuestionException(ErrorCodes.QuestionNotFound, "Вопрос не найден или уже закрыт");
+            var result = await _repository.SendStudentMessageAsync(questionId, user.UserId, request, ct);
+            if (!await EnsureSavedAsync(result, request)) return;
         }
         catch
         {
@@ -158,6 +172,36 @@ public sealed class QuestionService : IQuestionService
             title: "Новое сообщение",
             message: "Студент написал новое сообщение в вопросе",
             ct);
+    }
+
+    /// <summary>
+    /// Повтор уже принятой отправки (тот же Idempotency-Key автора) отвечает успехом без новой записи и без загрузки файлов
+    /// </summary>
+    private async Task<bool> IsReplayAsync(Guid authorId, string? idempotencyKey, CancellationToken ct)
+    {
+        if (idempotencyKey is null) return false;
+        if (idempotencyKey.Length is 0 or > MaxIdempotencyKeyLength
+            || !idempotencyKey.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_'))
+            throw new QuestionException(ErrorCodes.RequestIdempotencyKeyInvalid, "Некорректный заголовок Idempotency-Key");
+        return await _repository.IsMessageRequestKnownAsync(authorId, idempotencyKey, ct);
+    }
+
+    /// <summary>
+    /// true — сообщение записано. Повтор отправки: загруженные файлы не нужны, ответ — успех.
+    /// Недоступный или закрытый вопрос — ошибка (вложения удалит вызывающий код).
+    /// </summary>
+    private async Task<bool> EnsureSavedAsync(QuestionMessageWriteResult result, ReplyToQuestionRequest request)
+    {
+        switch (result)
+        {
+            case QuestionMessageWriteResult.Saved:
+                return true;
+            case QuestionMessageWriteResult.Duplicate:
+                await DeleteAttachmentsAsync(request.Attachments);
+                return false;
+            default:
+                throw new QuestionException(ErrorCodes.QuestionNotFound, "Вопрос не найден или уже закрыт");
+        }
     }
 
     public async Task CloseQuestionByTeacherAsync(Guid questionId, CancellationToken ct)
@@ -191,7 +235,7 @@ public sealed class QuestionService : IQuestionService
     {
         files ??= [];
         var content = request.Content?.Trim() ?? string.Empty;
-        if ((content.Length == 0 && files.Count == 0) || content.Length > 3000 || files.Count > 5)
+        if ((content.Length == 0 && files.Count == 0) || content.Length > 3000 || files.Count > MaxAttachments)
             throw new QuestionException(ErrorCodes.QuestionInvalidMessage, "Добавьте текст до 3000 символов или до 5 файлов");
         var detail = await GetAccessibleQuestionAsync(questionId, ct);
         if (detail.Status == Domain.Questions.Enums.QuestionStatus.Closed)
@@ -200,32 +244,14 @@ public sealed class QuestionService : IQuestionService
         var validated = new List<QuestionAttachmentDto>();
         foreach (var file in files)
         {
-            var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
+            var name = SafeFileName.Normalize(file.FileName);
             var ext = Path.GetExtension(name).ToLowerInvariant();
-            var mime = ext switch
-            {
-                ".jpg" or ".jpeg" => "image/jpeg", ".png" => "image/png",
-                ".gif" => "image/gif", ".pdf" => "application/pdf",
-                ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                _ => throw new QuestionException(ErrorCodes.QuestionInvalidFile, "Допустимы JPG, PNG, GIF, PDF и DOCX")
-            };
-            if (file.Length <= 0 || file.Length > 10 * 1024 * 1024 || name.Length > 255 || !file.Content.CanSeek)
+            var mime = FileSignatures.ContentTypeFor(ext)
+                ?? throw new QuestionException(ErrorCodes.QuestionInvalidFile, "Допустимы JPG, PNG, GIF, PDF и DOCX");
+            if (file.Length <= 0 || file.Length > MaxAttachmentBytes || !file.Content.CanSeek)
                 throw new QuestionException(ErrorCodes.QuestionInvalidFile, "Файл должен быть непустым, до 10 МБ, имя — до 255 символов");
-            var header = new byte[12];
-            file.Content.Position = 0;
-            var count = await file.Content.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, cancellationToken: ct);
-            file.Content.Position = 0;
-            var valid = ext switch
-            {
-                ".jpg" or ".jpeg" => count >= 3 && header[0] == 255 && header[1] == 216 && header[2] == 255,
-                ".png" => count >= 8 && header.AsSpan(0, 8).SequenceEqual(new byte[] {137,80,78,71,13,10,26,10}),
-                ".gif" => count >= 6 && (header.AsSpan(0, 6).SequenceEqual("GIF87a"u8) || header.AsSpan(0, 6).SequenceEqual("GIF89a"u8)),
-                ".pdf" => count >= 5 && header.AsSpan(0, 5).SequenceEqual("%PDF-"u8),
-                ".docx" => IsDocx(file.Content),
-                _ => false
-            };
-            file.Content.Position = 0;
-            if (!valid) throw new QuestionException(ErrorCodes.QuestionInvalidFile, "Содержимое файла не соответствует его формату");
+            if (!await FileSignatures.MatchesAsync(file.Content, ext, ct))
+                throw new QuestionException(ErrorCodes.QuestionInvalidFile, "Содержимое файла не соответствует его формату");
             var id = UUIDNext.Uuid.NewSequential();
             validated.Add(new QuestionAttachmentDto { Id = id, FileName = name, ContentType = mime,
                 SizeBytes = file.Length, StoragePath = $"question-attachments/{questionId:N}/{id:N}{ext}" });
@@ -245,17 +271,7 @@ public sealed class QuestionService : IQuestionService
             await DeleteAttachmentsAsync(uploaded);
             throw;
         }
-        return new ReplyToQuestionRequest { Content = content, Attachments = validated };
-    }
-
-    private static bool IsDocx(Stream stream)
-    {
-        try
-        {
-            using var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: true);
-            return zip.GetEntry("[Content_Types].xml") != null && zip.GetEntry("word/document.xml") != null;
-        }
-        catch (InvalidDataException) { return false; }
+        return new ReplyToQuestionRequest { Content = content, Attachments = validated, IdempotencyKey = request.IdempotencyKey };
     }
 
     private async Task DeleteAttachmentsAsync(IEnumerable<QuestionAttachmentDto> attachments)
@@ -275,21 +291,18 @@ public sealed class QuestionService : IQuestionService
     {
         var teacherIds = await _repository.GetTeacherIdsForStudentAsync(studentId, ct);
         var now = DateTimeOffset.UtcNow;
+        var notifications = teacherIds
+            .Select(teacherId => new NotificationModel(UUIDNext.Uuid.NewSequential(), teacherId, null, title, message,
+                false, now))
+            .ToList();
+        if (notifications.Count == 0) return;
 
-        foreach (var teacherId in teacherIds)
+        // Одна вставка на всех преподавателей, затем доставка уже сохранённых уведомлений
+        await _notificationRepository.CreateManyAsync(notifications, ct);
+        foreach (var notification in notifications)
         {
-            var notification = new NotificationModel(
-                id: UUIDNext.Uuid.NewSequential(),
-                userId: teacherId,
-                calendarEventId: null,
-                title: title,
-                message: message,
-                isRead: false,
-                createdAtUtc: now);
-
-            await _notificationRepository.CreateAsync(notification, ct);
             await _notificationPush.SendToUserAsync(
-                teacherId,
+                notification.UserId,
                 new NotificationMessageDto(notification.Id, title, message, now),
                 ct);
         }
