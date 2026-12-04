@@ -63,8 +63,8 @@ public sealed class CalendarAndGroupServiceTests
         _events.Verify(x => x.CreateAsync(created, It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal(new[] { student, admin }, _sent.Select(x => x.UserId));
         Assert.All(_sent, x => Assert.Equal(created.Id, x.CalendarEventId));
-        // Время в тексте — московское (UTC+3)
-        Assert.All(_sent, x => Assert.Equal("Защита работ — 10.12.2026 10:00", x.Message));
+        // Время в тексте — в часовом поясе занятий, по умолчанию Екатеринбург (UTC+5), L-19
+        Assert.All(_sent, x => Assert.Equal("Защита работ — 10.12.2026 12:00", x.Message));
     }
 
     [Fact]

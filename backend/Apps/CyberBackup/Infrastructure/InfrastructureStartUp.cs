@@ -49,6 +49,7 @@ public static class InfrastructureStartUp
         services.AddOptions<PasswordHashOptions>().BindConfigurationOptions();
         services.AddOptions<SuperAdminOptions>().BindConfigurationOptions();
         services.AddOptions<FlagAttemptOptions>().BindConfigurationOptions();
+        services.AddOptions<CalendarOptions>().BindConfigurationOptions();
         services.AddOptions<PersonalFlagOptions>().BindConfigurationOptions();
         services.AddOptions<GradebookExportOptions>().BindConfigurationOptions();
         #endregion

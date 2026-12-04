@@ -6,6 +6,7 @@ using Domain.Calendar.Enums;
 using Domain.Repositories;
 using Domain.User.Enums;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Application.Abstractions.Services.Calendar;
 
@@ -17,14 +18,17 @@ public sealed class CalendarEventService : ICalendarEventService
     private readonly INotificationRepository _notificationRepository;
     private readonly INotificationPushService _notificationPush;
     private readonly ILogger<CalendarEventService> _logger;
+    private readonly TimeZoneInfo _timeZone;
 
     public CalendarEventService(
         ICalendarEventRepository calendarEventRepository,
         IUserRepository userRepository,
         INotificationRepository notificationRepository,
         INotificationPushService notificationPush,
-        ILogger<CalendarEventService> logger)
+        ILogger<CalendarEventService> logger,
+        IOptions<CalendarOptions>? options = null)
     {
+        _timeZone = (options?.Value ?? new CalendarOptions()).ResolveTimeZone();
         _calendarEventRepository = calendarEventRepository;
         _userRepository = userRepository;
         _notificationRepository = notificationRepository;
@@ -110,34 +114,13 @@ public sealed class CalendarEventService : ICalendarEventService
         UserRole creatorRole,
         CancellationToken cancellationToken)
     {
-        IReadOnlyCollection<Guid> recipientIds;
-
-        if (creatorRole is UserRole.Admin or UserRole.SuperAdmin)
-        {
-            recipientIds = await _userRepository.GetUserIdsByRolesAsync(
-                [(int)UserRole.Student, (int)UserRole.Teacher],
-                cancellationToken);
-        }
-        else if (creatorRole == UserRole.Teacher)
-        {
-            var studentIds = await _userRepository.GetStudentIdsByTeacherAsync(creatorId, cancellationToken);
-            var adminIds = await _userRepository.GetUserIdsByRolesAsync(
-                [(int)UserRole.Admin, (int)UserRole.SuperAdmin],
-                cancellationToken);
-
-            recipientIds = studentIds.Concat(adminIds).Distinct().ToList();
-        }
-        else
-        {
-            return;
-        }
+        var recipientIds = await CalendarRecipients.GetAsync(_userRepository, creatorId, creatorRole,
+            includeAdminsForTeacherEvent: true, cancellationToken);
 
         var title = "Новое событие в календаре";
-        var startsLocal = calendarEvent.StartsAtUtc.ToOffset(TimeSpan.FromHours(3));
-        var message = $"{calendarEvent.Title} — {startsLocal:dd.MM.yyyy HH:mm}";
+        var message = $"{calendarEvent.Title} — {CalendarOptions.FormatLocal(calendarEvent.StartsAtUtc, _timeZone)}";
         var nowUtc = DateTimeOffset.UtcNow;
         var notifications = recipientIds
-            .Where(recipientId => recipientId != creatorId)
             .Select(recipientId => new NotificationModel(UUIDNext.Uuid.NewSequential(), recipientId, calendarEvent.Id,
                 title, message, false, nowUtc))
             .ToList();
