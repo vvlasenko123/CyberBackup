@@ -33,14 +33,11 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
     }
 
     public Task<bool> CanAccessLaboratoryAsync(Guid studentId, Guid laboratoryId, CancellationToken cancellationToken)
-        => _connection.QueryFirstOrDefaultAsync<bool>("""
+        => _connection.QueryFirstOrDefaultAsync<bool>($"""
             SELECT EXISTS (
                 SELECT 1 FROM laboratory_works lw
                 WHERE lw.id = @LaboratoryId AND lw.is_published AND lw.delete_date_utc IS NULL AND lw.archived_at_utc IS NULL
-                  AND (NOT lw.restrict_to_groups OR EXISTS (
-                      SELECT 1 FROM laboratory_groups lg JOIN user_groups ug ON ug.group_id = lg.group_id
-                      WHERE lg.laboratory_work_id = lw.id AND ug.user_id = @StudentId
-                  ))
+                  AND {LaboratoryVisibilitySql.VisibleToStudent}
             );
             """, new { StudentId = studentId, LaboratoryId = laboratoryId }, cancellationToken);
 
@@ -63,26 +60,16 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
         GetLaboratoryListRequest request,
         CancellationToken cancellationToken)
     {
-        const string visibleLaboratories = """
+        const string visibleLaboratories = $"""
             SELECT lw.id, lw.title, lw.short_description, lw.difficulty, lw.block, lw.max_points, lw.sort_order, lw.deadline_at_utc
             FROM laboratory_works lw
             WHERE lw.is_published = true
               AND lw.delete_date_utc IS NULL
               AND lw.archived_at_utc IS NULL
-              AND (NOT lw.restrict_to_groups OR EXISTS (
-                  SELECT 1 FROM laboratory_groups lg
-                  JOIN user_groups assigned_ug ON assigned_ug.group_id = lg.group_id
-                  WHERE lg.laboratory_work_id = lw.id AND assigned_ug.user_id = @StudentId
-              ))
+              AND {LaboratoryVisibilitySql.VisibleToStudent}
               AND (@Block IS NULL OR lw.block = @Block)
               AND (@Difficulty IS NULL OR lw.difficulty = @Difficulty)
               AND (@Search IS NULL OR LOWER(lw.title) LIKE LOWER('%' || @Search || '%'))
-              AND (lw.restrict_to_groups OR lw.created_by_teacher_id IN (
-                  SELECT tg.teacher_id
-                  FROM user_groups ug
-                  JOIN teacher_groups tg ON tg.group_id = ug.group_id
-                  WHERE ug.user_id = @StudentId
-              ))
             """;
 
         const string laboratoryProgress = """
@@ -188,7 +175,7 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
         Guid laboratoryId,
         CancellationToken cancellationToken)
     {
-        const string laboratorySql = """
+        const string laboratorySql = $"""
                                      WITH penalties AS (
                                          SELECT COALESCE(SUM(h.penalty_points), 0)::int AS penalty_points
                                          FROM student_laboratory_hints sh
@@ -234,11 +221,7 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
                                        AND lw.is_published = true
                                        AND lw.delete_date_utc IS NULL
                                        AND lw.archived_at_utc IS NULL
-                                       AND (NOT lw.restrict_to_groups OR EXISTS (
-                                           SELECT 1 FROM laboratory_groups lg
-                                           JOIN user_groups assigned_ug ON assigned_ug.group_id = lg.group_id
-                                           WHERE lg.laboratory_work_id = lw.id AND assigned_ug.user_id = @StudentId
-                                       ))
+                                       AND {LaboratoryVisibilitySql.VisibleToStudent}
                                      LIMIT 1;
                                      """;
 
@@ -291,7 +274,7 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
         var hint = await connection.QueryFirstOrDefaultAsync<LaboratoryHintDto>(
-            new CommandDefinition("""
+            new CommandDefinition($"""
             SELECT
                 h.id AS "Id",
                 h.order_number AS "OrderNumber",
@@ -306,11 +289,7 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
               AND lw.is_published = true
               AND lw.delete_date_utc IS NULL
               AND lw.archived_at_utc IS NULL
-              AND (NOT lw.restrict_to_groups OR EXISTS (
-                  SELECT 1 FROM laboratory_groups lg
-                  JOIN user_groups assigned_ug ON assigned_ug.group_id = lg.group_id
-                  WHERE lg.laboratory_work_id = lw.id AND assigned_ug.user_id = @StudentId
-              ))
+              AND {LaboratoryVisibilitySql.VisibleToStudent}
             LIMIT 1;
             """,
             new { HintId = hintId, LaboratoryId = laboratoryId, StudentId = studentId },
@@ -544,14 +523,11 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
         var laboratoryExists = await connection.QuerySingleAsync<bool>(
-            new CommandDefinition("""
+            new CommandDefinition($"""
             SELECT EXISTS (
                 SELECT 1 FROM laboratory_works lw
                 WHERE lw.id = @LaboratoryId AND lw.is_published = true AND lw.delete_date_utc IS NULL AND lw.archived_at_utc IS NULL
-                  AND (NOT lw.restrict_to_groups OR EXISTS (
-                      SELECT 1 FROM laboratory_groups lg JOIN user_groups ug ON ug.group_id = lg.group_id
-                      WHERE lg.laboratory_work_id = lw.id AND ug.user_id = @StudentId
-                  ))
+                  AND {LaboratoryVisibilitySql.VisibleToStudent}
             );
             """,
             new { LaboratoryId = laboratoryId, StudentId = studentId },
@@ -773,7 +749,7 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
             new { StudentId = studentId }, cancellationToken: cancellationToken));
 
         var laboratories = (await connection.QueryAsync<MyGradebookLaboratoryDto>(
-            new CommandDefinition("""
+            new CommandDefinition($"""
             SELECT
                 lw.id AS "LaboratoryId",
                 lw.title AS "Title",
@@ -791,17 +767,7 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
             LEFT JOIN laboratory_reports r ON r.laboratory_work_id = lw.id AND r.student_id = @StudentId
             LEFT JOIN laboratory_progress lp ON lp.laboratory_work_id = lw.id AND lp.student_id = @StudentId
             WHERE lw.is_published = true AND lw.delete_date_utc IS NULL
-              AND (NOT lw.restrict_to_groups OR EXISTS (
-                  SELECT 1 FROM laboratory_groups lg
-                  JOIN user_groups assigned_ug ON assigned_ug.group_id = lg.group_id
-                  WHERE lg.laboratory_work_id = lw.id AND assigned_ug.user_id = @StudentId
-              ))
-              AND (lw.restrict_to_groups OR lw.created_by_teacher_id IN (
-                  SELECT DISTINCT tg.teacher_id
-                  FROM user_groups ug
-                  JOIN teacher_groups tg ON tg.group_id = ug.group_id
-                  WHERE ug.user_id = @StudentId
-              ))
+              AND {LaboratoryVisibilitySql.VisibleToStudent}
             ORDER BY lw.sort_order, lw.title;
             """,
             new { StudentId = studentId }, cancellationToken: cancellationToken))).ToList();
@@ -824,7 +790,7 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
         Guid studentId,
         CancellationToken cancellationToken)
     {
-        const string sql = """
+        var sql = $"""
                            WITH group_id_cte AS (
                                SELECT ug.group_id
                                FROM user_groups ug
@@ -882,11 +848,7 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
                                    JOIN laboratory_works lw ON lw.id = sp.laboratory_work_id
                                        AND lw.is_published = true AND lw.delete_date_utc IS NULL
                                    CROSS JOIN LATERAL (
-                                       SELECT NOT lw.restrict_to_groups OR EXISTS (
-                                           SELECT 1 FROM user_groups aug
-                                           JOIN laboratory_groups lg ON lg.group_id = aug.group_id
-                                           WHERE aug.user_id = gs.id AND lg.laboratory_work_id = lw.id
-                                       ) AS ok
+                                       SELECT {LaboratoryVisibilitySql.VisibleTo("gs.id")} AS ok
                                    ) visible
                                    CROSS JOIN LATERAL (
                                        SELECT COALESCE(SUM(h.penalty_points), 0)::int AS points
@@ -2643,15 +2605,13 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
     {
         // Окно читается по частичному индексу ix_laboratory_works_deadline (только работы со сроком, не удалённые
         // и не архивные) в порядке срока; права — те же условия, что у списков студента и преподавателя
-        const string sql = """
+        const string sql = $"""
             SELECT lw.id AS "LaboratoryId", lw.title AS "Title", lw.block AS "Block", lw.deadline_at_utc AS "DeadlineAtUtc"
             FROM laboratory_works lw
             WHERE lw.deadline_at_utc IS NOT NULL AND lw.delete_date_utc IS NULL AND lw.archived_at_utc IS NULL
               AND lw.deadline_at_utc >= @From AND lw.deadline_at_utc < @To
               AND (
-                  (@Role = 0 AND lw.is_published AND (NOT lw.restrict_to_groups OR EXISTS (
-                      SELECT 1 FROM laboratory_groups lg JOIN user_groups ug ON ug.group_id = lg.group_id
-                      WHERE lg.laboratory_work_id = lw.id AND ug.user_id = @UserId)))
+                  (@Role = 0 AND lw.is_published AND {LaboratoryVisibilitySql.VisibleToUser})
                   OR (@Role = 1 AND (lw.created_by_teacher_id = @UserId OR EXISTS (
                       SELECT 1 FROM laboratory_groups lg JOIN teacher_groups tg ON tg.group_id = lg.group_id
                       WHERE lg.laboratory_work_id = lw.id AND tg.teacher_id = @UserId)))

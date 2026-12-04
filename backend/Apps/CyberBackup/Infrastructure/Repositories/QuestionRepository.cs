@@ -164,17 +164,14 @@ public sealed class QuestionRepository : IQuestionRepository
         }
 
         // Те же условия доступа, что у карточки работы студента (CanAccessLaboratoryAsync): опубликована, не удалена,
-        // не в архиве, назначена его группе. Название — из работы, а не от клиента
+        // не в архиве, видна ему (LaboratoryVisibilitySql). Название — из работы, а не от клиента
         var title = await _connection.QueryFirstOrDefaultAsync<string?>(
-            """
+            $"""
             INSERT INTO questions (id, student_id, laboratory_id, laboratory_title, description, status, created_at_utc)
             SELECT @Id, @StudentId, lw.id, lw.title, @Description, @Status, @CreatedAtUtc
             FROM laboratory_works lw
             WHERE lw.id = @LaboratoryId AND lw.is_published AND lw.delete_date_utc IS NULL AND lw.archived_at_utc IS NULL
-              AND (NOT lw.restrict_to_groups OR EXISTS (
-                  SELECT 1 FROM laboratory_groups lg JOIN user_groups ug ON ug.group_id = lg.group_id
-                  WHERE lg.laboratory_work_id = lw.id AND ug.user_id = @StudentId
-              ))
+              AND {LaboratoryVisibilitySql.VisibleToStudent}
             RETURNING laboratory_title;
             """,
             parameters,

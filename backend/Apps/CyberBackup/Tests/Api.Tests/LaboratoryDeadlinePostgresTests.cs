@@ -17,7 +17,7 @@ namespace Api.Tests;
 
 /// <summary>
 /// Сроки работ для календаря (С11) на настоящем PostgreSQL: каждый видит только сроки доступных ему работ —
-/// студент своих групп и опубликованные, преподаватель свои и своих групп, администратор все живые; окно и предел.
+/// студент — опубликованные, которые он видит в списке работ (назначенные его группе или открытые всем у его преподавателя), преподаватель свои и своих групп, администратор все живые; окно и предел.
 /// </summary>
 public sealed class LaboratoryDeadlinePostgresTests : IAsyncLifetime
 {
@@ -77,7 +77,8 @@ public sealed class LaboratoryDeadlinePostgresTests : IAsyncLifetime
                    (gen_random_uuid(), 'В архиве', '', '', '', '', 1, 'Веб', 10, false, true, 5, now(), @Teacher, '2026-12-05T18:59:00Z'),
                    (gen_random_uuid(), 'Удалённая', '', '', '', '', 1, 'Веб', 10, false, true, 6, now(), @Teacher, '2026-12-06T18:59:00Z'),
                    (gen_random_uuid(), 'Вне окна', '', '', '', '', 1, 'Веб', 10, false, true, 7, now(), @Teacher, '2027-02-01T18:59:00Z'),
-                   (gen_random_uuid(), 'Без срока', '', '', '', '', 1, 'Веб', 10, false, true, 8, now(), @Teacher, NULL);
+                   (gen_random_uuid(), 'Без срока', '', '', '', '', 1, 'Веб', 10, false, true, 8, now(), @Teacher, NULL),
+                   (gen_random_uuid(), 'Открытая своего', '', '', '', '', 1, 'Веб', 10, false, true, 9, now(), @Teacher, '2026-12-08T18:59:00Z');
             UPDATE laboratory_works SET restrict_to_groups = true WHERE title IN ('Моей группе', 'Чужой группе');
             UPDATE laboratory_works SET archived_at_utc = now() WHERE title = 'В архиве';
             UPDATE laboratory_works SET delete_date_utc = now() WHERE title = 'Удалённая';
@@ -108,7 +109,8 @@ public sealed class LaboratoryDeadlinePostgresTests : IAsyncLifetime
     {
         var titles = await Titles(_student, UserRole.Student);
 
-        Assert.Equal(["Моей группе", "Открытая"], titles);
+        // «Открытая» — для всех групп, но её автор не ведёт группу студента (L-22): в списке работ её нет, в сроках тоже
+        Assert.Equal(["Моей группе", "Открытая своего"], titles);
     }
 
     [PostgresFact]
@@ -116,14 +118,14 @@ public sealed class LaboratoryDeadlinePostgresTests : IAsyncLifetime
     {
         var titles = await Titles(_teacher, UserRole.Teacher);
 
-        Assert.Equal(["Моей группе", "Черновик"], titles);
+        Assert.Equal(["Моей группе", "Черновик", "Открытая своего"], titles);
         Assert.Empty(await Titles(Guid.NewGuid(), UserRole.Teacher));
     }
 
     [PostgresFact]
     public async Task Administrator_sees_every_live_work_in_the_window_and_the_limit_applies()
     {
-        Assert.Equal(["Моей группе", "Чужой группе", "Черновик", "Открытая"], await Titles(Guid.NewGuid(), UserRole.Admin));
+        Assert.Equal(["Моей группе", "Чужой группе", "Черновик", "Открытая своего", "Открытая"], await Titles(Guid.NewGuid(), UserRole.Admin));
 
         var limited = await _repository.GetDeadlinesAsync(Guid.NewGuid(), UserRole.SuperAdmin, From, To, 2, CancellationToken.None);
         Assert.Equal(2, limited.Count);

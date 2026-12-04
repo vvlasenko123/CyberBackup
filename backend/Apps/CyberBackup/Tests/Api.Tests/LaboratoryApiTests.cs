@@ -200,11 +200,12 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task Assigning_a_public_laboratory_to_a_group_revokes_outsider_access_without_losing_member_progress()
+    public async Task Assigning_a_public_laboratory_to_a_group_keeps_outsiders_out_without_losing_member_progress()
     {
         var id = await CreateLaboratoryAsync(NewLaboratory() with { GroupIds = [] });
+        // L-22: работа «для всех групп» не открывается студенту группы, которую автор не ведёт, — ни до назначения, ни после
         using var outsiderBefore = await SendAsync(HttpMethod.Get, $"{StudentRoute}/{id}", _otherStudent, "student");
-        await ReadOkAsync<GetLaboratoryDetailsResponse>(outsiderBefore);
+        await AssertErrorAsync(outsiderBefore, HttpStatusCode.NotFound, ErrorCodes.LaboratoryNotFound);
 
         using var submittedResponse = await SubmitFlagAsync(id, CorrectFlag);
         Assert.True((await ReadOkAsync<SubmitLaboratoryFlagResponse>(submittedResponse)).IsCorrect);

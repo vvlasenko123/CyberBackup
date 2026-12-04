@@ -59,17 +59,23 @@ public sealed class GroupLaboratoriesPostgresTests : IAsyncLifetime
                    ('00000000-0000-0000-0000-0000000000a2', 'b@x.ru', 'x', 'Б', 0, true, false, now(), now()),
                    ('00000000-0000-0000-0000-0000000000a3', 'c@x.ru', 'x', 'В', 0, true, false, now(), now()),
                    ('00000000-0000-0000-0000-0000000000b1', 'o@x.ru', 'x', 'Чужой', 0, true, false, now(), now());
+            INSERT INTO users (id, email, password, full_name, role, is_active, must_change_password, created_at, updated_at)
+            VALUES (@Teacher, 't@x.ru', 'x', 'Преподаватель', 1, true, false, now(), now()),
+                   (@Stranger, 'u@x.ru', 'x', 'Другой преподаватель', 1, true, false, now(), now());
             INSERT INTO groups (id, name, created_at) VALUES (@Group, 'РИ-101', now()), (@Other, 'КБ-201', now());
+            INSERT INTO teacher_groups (teacher_id, group_id, added_at_utc) VALUES (@Teacher, @Group, now()), (@Stranger, @Other, now());
             INSERT INTO user_groups (user_id, group_id) VALUES ('00000000-0000-0000-0000-0000000000a1', @Group),
                 ('00000000-0000-0000-0000-0000000000a2', @Group), ('00000000-0000-0000-0000-0000000000a3', @Group),
                 ('00000000-0000-0000-0000-0000000000b1', @Other);
             INSERT INTO laboratory_works (id, title, short_description, description, narrative, goal, difficulty, block,
-                                          max_points, has_flag, is_published, sort_order, create_date_utc, deadline_at_utc)
-            VALUES ('00000000-0000-0000-0000-000000000001', 'SQL Workshop', '', '', '', '', 1, 'Веб', 10, false, true, 1, now(), '2026-11-25T18:59:00Z'),
-                   ('00000000-0000-0000-0000-000000000002', 'Buffer Overflow', '', '', '', '', 1, 'Веб', 10, false, false, 2, now(), NULL),
-                   ('00000000-0000-0000-0000-000000000003', 'Для всех', '', '', '', '', 1, 'Веб', 10, false, true, 3, now(), '2026-12-02T18:59:00Z'),
-                   ('00000000-0000-0000-0000-000000000004', 'Только КБ', '', '', '', '', 1, 'Веб', 10, false, true, 4, now(), NULL),
-                   ('00000000-0000-0000-0000-000000000005', 'Архив', '', '', '', '', 1, 'Веб', 10, false, true, 5, now(), NULL);
+                                          max_points, has_flag, is_published, sort_order, create_date_utc, deadline_at_utc, created_by_teacher_id)
+            VALUES ('00000000-0000-0000-0000-000000000001', 'SQL Workshop', '', '', '', '', 1, 'Веб', 10, false, true, 1, now(), '2026-11-25T18:59:00Z', @Teacher),
+                   ('00000000-0000-0000-0000-000000000002', 'Buffer Overflow', '', '', '', '', 1, 'Веб', 10, false, false, 2, now(), NULL, @Teacher),
+                   ('00000000-0000-0000-0000-000000000003', 'Для всех', '', '', '', '', 1, 'Веб', 10, false, true, 3, now(), '2026-12-02T18:59:00Z', @Teacher),
+                   ('00000000-0000-0000-0000-000000000004', 'Только КБ', '', '', '', '', 1, 'Веб', 10, false, true, 4, now(), NULL, @Teacher),
+                   ('00000000-0000-0000-0000-000000000005', 'Архив', '', '', '', '', 1, 'Веб', 10, false, true, 5, now(), NULL, @Teacher),
+                   ('00000000-0000-0000-0000-000000000006', 'Для всех у другого', '', '', '', '', 1, 'Веб', 10, false, true, 6, now(), NULL, @Stranger),
+                   ('00000000-0000-0000-0000-000000000007', 'Черновик для всех', '', '', '', '', 1, 'Веб', 10, false, false, 7, now(), NULL, @Teacher);
             UPDATE laboratory_works SET restrict_to_groups = true
             WHERE id IN ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002',
                          '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000005');
@@ -83,7 +89,7 @@ public sealed class GroupLaboratoriesPostgresTests : IAsyncLifetime
                    (gen_random_uuid(), '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-000000000001', 0, NULL, 1, false, now()),
                    (gen_random_uuid(), '00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000003', 4, 9, 1, false, now());
             """,
-            new { Group = _group, Other = other },
+            new { Group = _group, Other = other, Teacher = Guid.NewGuid(), Stranger = Guid.NewGuid() },
             CancellationToken.None);
 
         _repository = new GroupRepository(db);
@@ -107,6 +113,7 @@ public sealed class GroupLaboratoriesPostgresTests : IAsyncLifetime
         var works = await _repository.GetGroupLaboratoriesAsync(_group, 200, CancellationToken.None);
 
         Assert.NotNull(works);
+        // «Для всех у другого» не видна студентам группы (её автор группу не ведёт), «Черновик для всех» не опубликован (L-22)
         Assert.Equal(["SQL Workshop", "Для всех", "Buffer Overflow"], works.Select(x => x.Title));
         var sql = works.First();
         Assert.Equal((3, 2, 1, false), (sql.Students, sql.Submitted, sql.Accepted, sql.AssignedToAll));
