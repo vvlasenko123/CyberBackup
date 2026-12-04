@@ -1,0 +1,67 @@
+# CB-11: оповещения. Пороги — черновик для учебного стенда, меняются здесь.
+# Состояние видно в Prometheus (/alerts) и в Grafana (Alerting → Alert rules, источник Prometheus).
+groups:
+  - name: cyberbackup-availability
+    rules:
+      - alert: CyberApiDown
+        # Проба /health/live коллектора не получает 2xx (контейнер остановлен, процесс завис, сеть)
+        expr: (max(httpcheck_status{http_url="http://backend:8080/health/live", http_status_class="2xx"}) or vector(0)) < 1
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: API недоступно
+          description: /health/live не отвечает 2xx дольше 30 секунд. Проверьте контейнер backend и его журнал.
+
+      - alert: CyberApiNotReady
+        expr: (max(httpcheck_status{http_url="http://backend:8080/health/ready", http_status_class="2xx"}) or vector(0)) < 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: API не готово обслуживать запросы
+          description: /health/ready не отвечает 2xx дольше минуты — недоступна PostgreSQL или MinIO.
+
+      - alert: CyberDependencyUnhealthy
+        expr: min by (check) (cyber_health_status_ratio) < 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Зависимость {{ $labels.check }} недоступна"
+          description: "Проверка готовности {{ $labels.check }} не проходит дольше минуты."
+
+      - alert: CyberMinioDown
+        expr: (max(httpcheck_status{http_url="http://minio:9000/minio/health/live", http_status_class="2xx"}) or vector(0)) < 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: MinIO недоступно
+          description: Отчёты и вложения нельзя загрузить и скачать.
+
+  - name: cyberbackup-quality
+    rules:
+      - record: cyber:http_requests:rate5m
+        expr: sum by (http_route, http_response_status_code) (rate(http_server_request_duration_seconds_count{http_route!~"/?health.*"}[5m]))
+
+      - alert: CyberHigh5xxRate
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            / sum(rate(http_server_request_duration_seconds_count{http_route!~"/?health.*"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Доля ответов 5xx выше 5 %
+          description: "Сейчас {{ $value | humanizePercentage }}. Найдите ошибки по traceId в Loki (уровень Error, категория Api.Errors)."
+
+      - alert: CyberHighLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{http_route!~"/?health.*", http_route!=""}[5m]))) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: p95 времени ответа больше 1 с
+          description: "p95 = {{ $value | humanizeDuration }}. Откройте медленные трассы в Tempo (duration > 1s)."

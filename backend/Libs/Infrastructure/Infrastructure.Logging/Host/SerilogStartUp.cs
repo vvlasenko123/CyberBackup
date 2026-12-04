@@ -25,10 +25,8 @@ internal static class SerilogStartUp
 
         builder.UseSerilog(configureLogger: (context, provider, config) =>
         {
-            // финальный логгер
-            // todo добавить трейсы запросов, чтобы могли различать
-            // var traceId = Activity.Current?.TraceId.ToString();
-            // var spanId = Activity.Current?.SpanId.ToString();
+            // финальный логгер; trace id и span id Serilog берёт из Activity.Current (CB-11: выводятся в stdout,
+            // приёмник OTLP регистрируется в DI и подключается через ReadFrom.Services)
             config.Configure(context, provider);
         });
         

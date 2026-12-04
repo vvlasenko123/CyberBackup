@@ -1,0 +1,64 @@
+# CB-11: OTLP от API → Prometheus (метрики), Tempo (трассы), Loki (журналы).
+# http_check снаружи проверяет доступность API и MinIO: при остановленном API собственные метрики API
+# пропадают, а эти пробы продолжают отвечать «недоступно» — на них построены оповещения.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  http_check:
+    collection_interval: 10s
+    targets:
+      - endpoint: http://backend:8080/health/live
+        method: GET
+      - endpoint: http://backend:8080/health/ready
+        method: GET
+      - endpoint: http://minio:9000/minio/health/live
+        method: GET
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 300
+    spike_limit_mib: 80
+  batch:
+    timeout: 2s
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    # Ряды остановленного экземпляра и последний успешный ответ пробы исчезают через 30 с, а не висят
+    # с последним значением (больше интервала проб 10 с и опроса Prometheus 15 с)
+    metric_expiration: 30s
+    enable_open_metrics: true
+  otlp_grpc/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  otlp_http/loki:
+    endpoint: http://loki:3100/otlp
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: warn
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_grpc/tempo]
+    metrics:
+      receivers: [otlp, http_check]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/loki]
