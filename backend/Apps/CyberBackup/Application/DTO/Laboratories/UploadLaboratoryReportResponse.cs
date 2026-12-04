@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// РћС‚РІРµС‚ Р·Р°РіСЂСѓР·РєРё РѕС‚С‡РµС‚Р°
+/// Ответ загрузки отчета
 /// </summary>
 public sealed record UploadLaboratoryReportResponse
 {

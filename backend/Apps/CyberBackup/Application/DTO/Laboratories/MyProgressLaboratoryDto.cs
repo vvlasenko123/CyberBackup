@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// РџСЂРѕРіСЂРµСЃСЃ РїРѕ Р»Р°Р±РѕСЂР°С‚РѕСЂРЅРѕР№ СЂР°Р±РѕС‚Рµ
+/// Прогресс по лабораторной работе
 /// </summary>
 public sealed record MyProgressLaboratoryDto
 {

@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р—Р°РїСЂРѕСЃ СЃРґР°С‡Рё С„Р»Р°РіР°
+/// Запрос сдачи флага
 /// </summary>
 public sealed record SubmitLaboratoryFlagRequest
 {

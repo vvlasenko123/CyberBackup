@@ -39,7 +39,7 @@ public sealed class JwtOptions : IValidateOptions<JwtOptions>
 
         if (string.IsNullOrWhiteSpace(options.Audience))
         {
-            return ValidateOptionsResult.Fail("Получатесь JWT не настроен.");
+            return ValidateOptionsResult.Fail("Получатель JWT не настроен.");
         }
 
         if (string.IsNullOrWhiteSpace(options.SigningKey))

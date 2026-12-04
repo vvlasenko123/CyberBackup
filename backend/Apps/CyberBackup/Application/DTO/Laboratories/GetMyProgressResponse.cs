@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// РџСЂРѕРіСЂРµСЃСЃ С‚РµРєСѓС‰РµРіРѕ СЃС‚СѓРґРµРЅС‚Р°
+/// Прогресс текущего студента
 /// </summary>
 public sealed record GetMyProgressResponse
 {

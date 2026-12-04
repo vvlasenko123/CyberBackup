@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// РЎРѕС…СЂР°РЅРµРЅРЅС‹Р№ С„Р°Р№Р» РѕС‚С‡РµС‚Р°
+/// Сохраненный файл отчета
 /// </summary>
 public sealed record SavedLaboratoryReportFileDto(
     string StoragePath,

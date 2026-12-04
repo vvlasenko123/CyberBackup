@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р—Р°РїСЂРѕСЃ СЃРїРёСЃРєР° Р»Р°Р±РѕСЂР°С‚РѕСЂРЅС‹С… СЂР°Р±РѕС‚ РґР»СЏ СЃС‚СѓРґРµРЅС‚Р°
+/// Запрос списка лабораторных работ для студента
 /// </summary>
 public sealed record GetLaboratoryListRequest
 {

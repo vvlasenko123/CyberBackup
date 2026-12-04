@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// РЎС‚СѓРґРµРЅС‚ РІ РІРµРґРѕРјРѕСЃС‚Рё
+/// Студент в ведомости
 /// </summary>
 public sealed record GradebookStudentDto
 {

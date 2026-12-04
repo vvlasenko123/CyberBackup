@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// РћС‚РІРµС‚ РѕС‚РєСЂС‹С‚РёСЏ РїРѕРґСЃРєР°Р·РєРё
+/// Ответ открытия подсказки
 /// </summary>
 public sealed record OpenLaboratoryHintResponse
 {

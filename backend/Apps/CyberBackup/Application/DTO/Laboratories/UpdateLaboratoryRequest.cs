@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р—Р°РїСЂРѕСЃ РѕР±РЅРѕРІР»РµРЅРёСЏ Р»Р°Р±РѕСЂР°С‚РѕСЂРЅРѕР№
+/// Запрос обновления лабораторной
 /// </summary>
 public sealed record UpdateLaboratoryRequest : CreateLaboratoryRequest
 {
