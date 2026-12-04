@@ -138,7 +138,9 @@ static class OptimizationChecks
             nonZero += actual.Items.Count(x => x.EarnedPoints > 0);
         }
 
-        Perf.Check(nonZero > 100, "leaderboard data has earned points from reports and flags");
+        // Только чтобы сравнение не прошло на пустых данных. С правилом L-22 студенту видны лишь работы преподавателей
+        // его группы, поэтому строк с баллами в случайных данных 30–120, а не сотни
+        Perf.Check(nonZero > 10, $"leaderboard data has earned points from reports and flags ({nonZero})");
         var sample = students[0];
         var newPlans = await db.PlansOf(() => repository.GetGroupLeaderboardAsync(sample, default));
         var oldPlans = await db.PlansOf(async () =>
