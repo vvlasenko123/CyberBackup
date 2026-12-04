@@ -3,6 +3,7 @@ using Application.DTO.Auth;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.Options;
 
 namespace Api.Auth;
 
@@ -11,20 +12,16 @@ namespace Api.Auth;
 /// </summary>
 public sealed class AppendLoginCookiesFilter : IAsyncResultFilter
 {
-    private static readonly CookieBuilder AuthCookieBuilder = new()
-    {
-        HttpOnly = true,
-        SecurePolicy = CookieSecurePolicy.Always,
-        SameSite = SameSiteMode.None,
-        IsEssential = true,
-        Path = "/"
-    };
-
     private readonly ICookieManager _cookieManager;
+    private readonly AuthCookieOptions _options;
 
-    public AppendLoginCookiesFilter(ICookieManager cookieManager)
+    /// <summary>
+    /// Фильтр с атрибутами cookie из конфигурации (<see cref="AuthCookieOptions"/>)
+    /// </summary>
+    public AppendLoginCookiesFilter(ICookieManager cookieManager, IOptions<AuthCookieOptions> options)
     {
         _cookieManager = cookieManager;
+        _options = options.Value;
     }
 
     /// <inheritdoc />
@@ -42,13 +39,13 @@ public sealed class AppendLoginCookiesFilter : IAsyncResultFilter
             context.HttpContext,
             AuthCookieNames.AccessToken,
             result.AccessToken,
-            CreateCookieOptions(context.HttpContext, result.ExpiresAt));
+            _options.Create(result.ExpiresAt));
 
         _cookieManager.AppendResponseCookie(
             context.HttpContext,
             AuthCookieNames.RefreshToken,
             result.RefreshToken,
-            CreateCookieOptions(context.HttpContext, result.RefreshTokenExpiresAtUtc));
+            _options.Create(result.RefreshTokenExpiresAtUtc));
 
         context.Result = new OkObjectResult(new LoginResponse(
             AccessToken: result.AccessToken,
@@ -56,18 +53,5 @@ public sealed class AppendLoginCookiesFilter : IAsyncResultFilter
             MustChangePassword: result.MustChangePassword));
 
         await next();
-    }
-
-    /// <summary>
-    /// Создать настройки auth-cookie.
-    /// </summary>
-    private static CookieOptions CreateCookieOptions(
-        HttpContext httpContext,
-        DateTimeOffset expiresAtUtc)
-    {
-        var options = AuthCookieBuilder.Build(httpContext);
-        options.Expires = expiresAtUtc;
-
-        return options;
     }
 }

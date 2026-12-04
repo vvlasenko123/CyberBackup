@@ -74,70 +74,23 @@ public sealed class MigrationRepository : IMigrationRepository
     /// <inheritdoc />
     public async Task MigrateUpAsync(CancellationToken cancellationToken)
     {
-        const string createTableSql = """
-                                          CREATE TABLE IF NOT EXISTS migrations (
-                                              id TEXT PRIMARY KEY,
-                                              applied_at TIMESTAMPTZ NOT NULL
-                                          );
-                                      """;
+        await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
 
-        await _connection.ExecuteAsync(createTableSql, null, cancellationToken);
-
-        var applied = (await _connection.QueryAsync<string>(
-            "SELECT id FROM migrations",
+        await MigrationRunner.ApplyPendingAsync(
+            connection,
+            _serviceProvider.GetServices<IDatabaseMigration>(),
             null,
-            cancellationToken)).ToHashSet();
-
-        var migrations = _serviceProvider
-            .GetServices<IDatabaseMigration>()
-            .ToList();
-
-        foreach (var migration in migrations)
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                break;
-            }
-
-            if (applied.Contains(migration.Id))
-            {
-                continue;
-            }
-
-            await migration.MigrateUp(cancellationToken);
-
-            await _connection.ExecuteAsync(
-                "INSERT INTO migrations (id, applied_at) VALUES (@Id, now())",
-                new { migration.Id },
-                cancellationToken);
-        }
+            cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task MigrateDownAsync(CancellationToken cancellationToken)
     {
-        var latest = await GetLatestAsync(cancellationToken);
+        await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
 
-        if (latest is null)
-        {
-            return;
-        }
-
-        var migrations = _serviceProvider.GetServices<IDatabaseMigration>();
-
-        var migration = migrations
-            .FirstOrDefault(x => x.Id == latest.Id);
-
-        if (migration is null)
-        {
-            throw new InvalidOperationException($"Миграция {latest.Id} не найдена");
-        }
-
-        await migration.MigrateDown(cancellationToken);
-
-        await _connection.ExecuteAsync(
-            "DELETE FROM migrations WHERE id = @Id",
-            new { latest.Id },
+        await MigrationRunner.RollbackLatestAsync(
+            connection,
+            _serviceProvider.GetServices<IDatabaseMigration>(),
             cancellationToken);
     }
 }

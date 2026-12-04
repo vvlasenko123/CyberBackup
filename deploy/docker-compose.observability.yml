@@ -1,0 +1,126 @@
+# CB-11: контур наблюдаемости поверх dev- или prod-стенда. Запуск из корня репозитория:
+#   docker compose -f deploy/docker-compose.dev.yml -f deploy/docker-compose.observability.yml up --build -d --wait
+#   docker compose -p cyberbackup-prod --env-file deploy/.env.production.local \
+#     -f deploy/docker-compose.prod.yml -f deploy/docker-compose.observability.yml up --build -d --wait
+# На стенде обязательно задайте GRAFANA_ADMIN_PASSWORD (по умолчанию admin). В prod блок frontend ничего не меняет:
+# фронт собран в статику, телеметрия браузера работает со значениями по умолчанию из кода.
+# Grafana http://127.0.0.1:3000 (admin / GRAFANA_ADMIN_PASSWORD), Prometheus http://127.0.0.1:9090,
+# Tempo http://127.0.0.1:3200, Loki http://127.0.0.1:3100. Все порты — только на loopback.
+# Инструкция: backend/docs/OBSERVABILITY.md
+x-obs-logging: &obs-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # Дополнение сервиса из docker-compose.dev.yml или docker-compose.prod.yml: включить экспорт OTLP в коллектор
+  backend:
+    environment:
+      - ObservabilityOptions__Enabled=true
+      - ObservabilityOptions__OtlpEndpoint=http://otel-collector:4317
+      - ObservabilityOptions__TraceSampleRatio=${OBS_TRACE_SAMPLE_RATIO:-1.0}
+    depends_on:
+      otel-collector:
+        condition: service_started
+
+  # Только для dev-сервера Vite (в prod переменные VITE_* — аргументы сборки)
+  frontend:
+    environment:
+      - VITE_APP_VERSION=${VITE_APP_VERSION:-dev-local}
+      - VITE_TELEMETRY_VITALS_SAMPLE_RATE=${VITE_TELEMETRY_VITALS_SAMPLE_RATE:-1}
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    restart: unless-stopped
+    logging: *obs-logging
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      # Для API, запущенного вне Docker (dotnet run): ObservabilityOptions__OtlpEndpoint=http://127.0.0.1:4317
+      - "127.0.0.1:${OBS_OTLP_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${OBS_OTLP_HTTP_PORT:-4318}:4318"
+    depends_on:
+      - tempo
+      - loki
+
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    restart: unless-stopped
+    logging: *obs-logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alert-rules.yml:/etc/prometheus/alert-rules.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:${OBS_PROMETHEUS_PORT:-9090}:9090"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  tempo:
+    image: grafana/tempo:2.9.5
+    restart: unless-stopped
+    logging: *obs-logging
+    command: ["-config.file=/etc/tempo.yaml"]
+    # Образ запускается не от root, а том создаётся root-овым: без этого Tempo не может писать WAL
+    user: "0"
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "127.0.0.1:${OBS_TEMPO_PORT:-3200}:3200"
+
+  loki:
+    image: grafana/loki:3.6.23
+    restart: unless-stopped
+    logging: *obs-logging
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/config.yaml:ro
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:${OBS_LOKI_PORT:-3100}:3100"
+
+  grafana:
+    image: grafana/grafana:12.4.16
+    restart: unless-stopped
+    logging: *obs-logging
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      # Только для локального показа: GRAFANA_ANONYMOUS_VIEWER=true пускает без входа с ролью Viewer (порт на loopback)
+      - GF_AUTH_ANONYMOUS_ENABLED=${GRAFANA_ANONYMOUS_VIEWER:-false}
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/cyberbackup.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${OBS_GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+      - tempo
+      - loki
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  prometheus_data:
+  tempo_data:
+  loki_data:
+  grafana_data:

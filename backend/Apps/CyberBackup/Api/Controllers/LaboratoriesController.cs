@@ -18,6 +18,8 @@ namespace Api.Controllers;
 [Route("api/v1/laboratories")]
 public sealed class LaboratoriesController : PublicController
 {
+    private const long MaxReportUploadRequestBytes = 11 * 1024 * 1024;
+
     private readonly ILaboratoryService _laboratoryService;
     private readonly ILaboratoryReportUploadRequestFactory _uploadRequestFactory;
     private readonly ILaboratoryReportFileStorage _fileStorage;
@@ -95,6 +97,9 @@ public sealed class LaboratoriesController : PublicController
     /// </summary>
     [HttpPost("{laboratoryId:guid}/reports")]
     [Consumes("multipart/form-data")]
+    // Отчёт до 10 МБ (проверяется в сервисе) + запас на multipart; глобальный лимит Kestrel — 1 МБ
+    [RequestSizeLimit(MaxReportUploadRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxReportUploadRequestBytes)]
     public async Task<IActionResult> UploadReport(
         Guid laboratoryId,
         [FromForm] UploadLaboratoryReportRequest request,
@@ -133,7 +138,8 @@ public sealed class LaboratoriesController : PublicController
     {
         var file = await _laboratoryService.GetStudentReportFileAsync(laboratoryId, versionId, cancellationToken);
         var result = this.ProtectedFile(file.ContentType, file.OriginalFileName, file.FileSizeBytes, inline,
-            (destination, offset, length, ct) => _fileStorage.CopyToAsync(file.StoragePath, destination, offset, length, ct));
+            (destination, offset, length, ct) => _fileStorage.CopyToAsync(file.StoragePath, destination, offset, length, ct),
+            versionTag: versionId);
 
         return result;
     }

@@ -60,6 +60,25 @@ jobs:
           SMTP_FROM_ADDRESS: ${{ vars.SMTP_FROM_ADDRESS || vars.SMTP_USERNAME || secrets.SMTP_USERNAME }}
           SMTP_FROM_NAME: ${{ vars.SMTP_FROM_NAME || 'CyberBackup' }}
           SMTP_TIMEOUT_SECONDS: ${{ vars.SMTP_TIMEOUT_SECONDS || '30' }}
+          # Optional settings added after the first deploy: an unset secret or variable keeps the safe default
+          # (personal flags off, queued email bodies unencrypted, telemetry off) and is reported as a warning.
+          PERSONAL_FLAG_STAND_KEY_SECRET: ${{ secrets.PERSONAL_FLAG_STAND_KEY_SECRET }}
+          PERSONAL_FLAG_SECRET_ENCRYPTION_KEY: ${{ secrets.PERSONAL_FLAG_SECRET_ENCRYPTION_KEY }}
+          EMAIL_OUTBOX_KEY: ${{ secrets.EMAIL_OUTBOX_KEY }}
+          PUBLIC_APP_URL: ${{ vars.PUBLIC_APP_URL }}
+          # The stand is served over plain http: Secure cookies would be dropped by the browser and the session
+          # could not be refreshed (D-10). Set AUTH_COOKIE_SECURE=true and AUTH_COOKIE_SAMESITE=None once it has HTTPS.
+          AUTH_COOKIE_SECURE: ${{ vars.AUTH_COOKIE_SECURE || 'false' }}
+          AUTH_COOKIE_SAMESITE: ${{ vars.AUTH_COOKIE_SAMESITE || 'Lax' }}
+          TRUSTED_PROXY_NETWORK: ${{ vars.TRUSTED_PROXY_NETWORK }}
+          TRUSTED_PROXY_ADDRESS: ${{ vars.TRUSTED_PROXY_ADDRESS }}
+          OBSERVABILITY_ENABLED: ${{ vars.OBSERVABILITY_ENABLED || 'false' }}
+          OBSERVABILITY_OTLP_ENDPOINT: ${{ vars.OBSERVABILITY_OTLP_ENDPOINT }}
+          OBS_TRACE_SAMPLE_RATIO: ${{ vars.OBS_TRACE_SAMPLE_RATIO }}
+          POSTGRES_MAX_CONNECTIONS: ${{ vars.POSTGRES_MAX_CONNECTIONS }}
+          POSTGRES_MAX_POOL_SIZE: ${{ vars.POSTGRES_MAX_POOL_SIZE }}
+          POSTGRES_POOL_TIMEOUT_SECONDS: ${{ vars.POSTGRES_POOL_TIMEOUT_SECONDS }}
+          POSTGRES_MAX_AUTO_PREPARE: ${{ vars.POSTGRES_MAX_AUTO_PREPARE }}
         run: |
           set -euo pipefail
           DEV_BIND_IP=0.0.0.0
@@ -104,6 +123,81 @@ jobs:
             fi
           done
           names="$names $smtp_names"
+
+          # Optional settings. Values are never printed, only names.
+          optional_names="PERSONAL_FLAG_STAND_KEY_SECRET PERSONAL_FLAG_SECRET_ENCRYPTION_KEY EMAIL_OUTBOX_KEY
+            PUBLIC_APP_URL AUTH_COOKIE_SECURE AUTH_COOKIE_SAMESITE TRUSTED_PROXY_NETWORK TRUSTED_PROXY_ADDRESS
+            OBSERVABILITY_ENABLED OBSERVABILITY_OTLP_ENDPOINT OBS_TRACE_SAMPLE_RATIO
+            POSTGRES_MAX_CONNECTIONS POSTGRES_MAX_POOL_SIZE POSTGRES_POOL_TIMEOUT_SECONDS POSTGRES_MAX_AUTO_PREPARE"
+          for name in $optional_names; do
+            value="${!name}"
+            case "$value" in *"'"*|*$'\n'*) echo "::error::$name must not contain quotes or newlines"; exit 1 ;; esac
+          done
+
+          # Base64 key of at least $2 bytes (exactly $2 when $3 is "exact"); the API refuses to start otherwise.
+          check_key() {
+            local bytes
+            if ! bytes=$(printf '%s' "${!1}" | base64 -d 2>/dev/null | wc -c); then
+              echo "::error::$1 must be Base64 (openssl rand -base64 32)"; exit 1
+            fi
+            if [ "$bytes" -lt "$2" ] || { [ "$3" = exact ] && [ "$bytes" -ne "$2" ]; }; then
+              echo "::error::$1 must be Base64 of $2 random bytes (openssl rand -base64 32)"; exit 1
+            fi
+          }
+
+          if [ -n "$PERSONAL_FLAG_STAND_KEY_SECRET" ] && [ -n "$PERSONAL_FLAG_SECRET_ENCRYPTION_KEY" ]; then
+            check_key PERSONAL_FLAG_STAND_KEY_SECRET 32 min
+            check_key PERSONAL_FLAG_SECRET_ENCRYPTION_KEY 32 exact
+          elif [ -n "$PERSONAL_FLAG_STAND_KEY_SECRET$PERSONAL_FLAG_SECRET_ENCRYPTION_KEY" ]; then
+            echo "::error::Set both PERSONAL_FLAG_STAND_KEY_SECRET and PERSONAL_FLAG_SECRET_ENCRYPTION_KEY or neither"
+            exit 1
+          else
+            echo "::warning::PERSONAL_FLAG_STAND_KEY_SECRET and PERSONAL_FLAG_SECRET_ENCRYPTION_KEY are not set: personal lab flags are off on the stand"
+          fi
+
+          if [ -n "$EMAIL_OUTBOX_KEY" ]; then
+            check_key EMAIL_OUTBOX_KEY 32 exact
+          elif [ "$SMTP_ENABLED" = true ]; then
+            echo "::warning::EMAIL_OUTBOX_KEY is not set: queued emails with one-time links are stored unencrypted until sent"
+          else
+            echo "::warning::EMAIL_OUTBOX_KEY is not set (email is off; set it before enabling SMTP)"
+          fi
+
+          if [ "$SMTP_ENABLED" = true ] && [ -z "$PUBLIC_APP_URL" ]; then
+            echo "::warning::PUBLIC_APP_URL is not set: links in emails point to $DEV_FRONTEND_ORIGIN"
+          fi
+
+          case "$AUTH_COOKIE_SECURE" in
+            true|false) ;;
+            *) echo "::error::AUTH_COOKIE_SECURE must be true or false"; exit 1 ;;
+          esac
+          case "$AUTH_COOKIE_SAMESITE" in
+            None|Lax|Strict) ;;
+            *) echo "::error::AUTH_COOKIE_SAMESITE must be None, Lax or Strict"; exit 1 ;;
+          esac
+          if [ "$AUTH_COOKIE_SECURE" = false ] && [ "$AUTH_COOKIE_SAMESITE" = None ]; then
+            echo "::error::AUTH_COOKIE_SAMESITE=None requires AUTH_COOKIE_SECURE=true"; exit 1
+          fi
+          if [ "$AUTH_COOKIE_SECURE" = true ]; then
+            echo "::warning::AUTH_COOKIE_SECURE=true while the stand is served over http: browsers drop the session cookies"
+          fi
+
+          case "$OBSERVABILITY_ENABLED" in
+            true|false) ;;
+            *) echo "::error::OBSERVABILITY_ENABLED must be true or false"; exit 1 ;;
+          esac
+          if [ "$OBSERVABILITY_ENABLED" = true ] && [ -z "$OBSERVABILITY_OTLP_ENDPOINT" ]; then
+            echo "::warning::OBSERVABILITY_ENABLED=true without OBSERVABILITY_OTLP_ENDPOINT: the stand has no collector, export will fail"
+          fi
+
+          for name in POSTGRES_MAX_CONNECTIONS POSTGRES_MAX_POOL_SIZE POSTGRES_POOL_TIMEOUT_SECONDS POSTGRES_MAX_AUTO_PREPARE; do
+            value="${!name}"
+            if [ -n "$value" ] && ! [[ "$value" =~ ^[0-9]+$ ]]; then
+              echo "::error::$name must be a whole number"; exit 1
+            fi
+          done
+
+          names="$names $optional_names"
 
           umask 077
           : > dev.env

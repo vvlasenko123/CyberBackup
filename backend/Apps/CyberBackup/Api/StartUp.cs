@@ -11,12 +11,15 @@ using Api.Auth;
 using Api.Errors;
 using Api.Extensions;
 using Api.Health;
+using Api.Observability;
 using Application.Abstractions.Services.Calendar.Hubs;
 using Infrastucture.S3;
 using Api.Services.Laboratories;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Api.Services.Avatars;
+using Application.Abstractions.Services.Auth;
+using Application.Abstractions.Services.Mail;
 
 namespace Api;
 
@@ -41,12 +44,7 @@ public class StartUp
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddCyberControllers();
-        services.Configure<ApiBehaviorOptions>(options =>
-        {
-            options.SuppressMapClientErrors = true;
-            options.InvalidModelStateResponseFactory = _ =>
-                new BadRequestObjectResult(ApiErrors.FromStatus(StatusCodes.Status400BadRequest));
-        });
+        services.AddCyberApiErrors();
 
         services.AddCyberCors();
 
@@ -62,8 +60,14 @@ public class StartUp
 
         services.AddSingleton<ICookieManager, ChunkingCookieManager>();
         services.AddScoped<AppendLoginCookiesFilter>();
+        services.AddOptions<AuthCookieOptions>().BindConfiguration(nameof(AuthCookieOptions)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AuthCookieOptions>, AuthCookieOptionsValidator>();
+        services.AddSingleton<IValidateOptions<AccountEmailOptions>, AccountEmailProductionValidator>();
+        services.AddSingleton<IValidateOptions<EmailOutboxOptions>, EmailOutboxProductionValidator>();
 
         services.AddCyberJwtAuthentication();
+        services.AddCyberForwardedHeaders();
+        services.AddCyberRateLimiting();
 
         services.AddCyberMapper(assemblies: Assembly.GetExecutingAssembly());
         services.AddMinioStorage();
@@ -72,6 +76,7 @@ public class StartUp
         services.AddHttpContextAccessor();
         services.AddScoped<ILaboratoryReportUploadRequestFactory, LaboratoryReportUploadRequestFactory>();
         services.AddScoped<IAvatarUploadRequestFactory, AvatarUploadRequestFactory>();
+        services.AddCyberObservability(Configuration, Environment);
     }
 
     /// <summary>
@@ -79,20 +84,13 @@ public class StartUp
     /// </summary>
     public void Configure(IApplicationBuilder app)
     {
-        app.UseExceptionHandler(new ExceptionHandlerOptions
-        {
-            ExceptionHandler = ApiErrors.HandleExceptionAsync,
-            AllowStatusCode404Response = true,
-            SuppressDiagnosticsCallback = context => ApiErrors.FromException(context.Exception).Status < 500
-        });
+        // Первым: адрес клиента от доверенного прокси нужен лимитам по IP, журналам и аутентификации
+        app.UseCyberForwardedHeaders();
+        app.UseApiExceptionHandler();
 
         app.UseRouting();
         app.UseCyberCors();
-        app.UseStatusCodePages(context =>
-        {
-            var response = context.HttpContext.Response;
-            return response.WriteAsJsonAsync(ApiErrors.FromStatus(response.StatusCode), context.HttpContext.RequestAborted);
-        });
+        app.UseCyberApiStatusCodePages();
 
         if (Environment.IsDevelopment())
         {
@@ -101,6 +99,7 @@ public class StartUp
         
         app.UseAuthentication();
         app.UseAuthorization();
+        app.UseCyberRateLimiting();
 
         app.UseEndpoints(endpoints =>
         {

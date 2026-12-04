@@ -5,6 +5,8 @@ using Application.Abstractions.Services.Calendar.Contracts;
 using Application.Abstractions.UseCases.Calendar.Contracts;
 using Application.DTO.Calendar;
 using AutoMapper;
+using Domain.Calendar;
+using Infrastructure.Exceptions;
 using Infrastructure.Core.Controllers.Public;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -44,6 +46,7 @@ public sealed class CalendarController : PublicController
     /// Создать событие календаря
     /// </summary>
     [HttpPost("event")]
+    [Authorize(Roles = AuthRoleNames.Teacher + "," + AuthRoleNames.AdminOrSuperAdmin)]
     public async Task<IActionResult> CreateEvent(CreateCalendarEventRequest request, CancellationToken token)
     {
         var dto = _mapper.Map<CalendarEventDto>(request);
@@ -59,13 +62,41 @@ public sealed class CalendarController : PublicController
     /// Получить события календаря текущего пользователя
     /// </summary>
     [HttpGet("events")]
-    public async Task<IActionResult> GetEvents(CancellationToken token)
+    public async Task<IActionResult> GetEvents(
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        CancellationToken token)
     {
-        var events = await _getCalendarEventsUseCaseManager.Execute(token);
+        // Без from/to — все события, как раньше; с ними — только пересекающиеся с окном не длиннее 400 дней
+        CalendarEventRange? range = null;
+        if (from is not null || to is not null)
+        {
+            if (from is null || to is null || to <= from || to - from > CalendarEventRange.MaxLength)
+            {
+                throw new BusinessException(ErrorCodes.CalendarRangeInvalid,
+                    "Укажите from и to: конец позже начала, окно не длиннее 400 дней");
+            }
+
+            range = new CalendarEventRange(from.Value.ToUniversalTime(), to.Value.ToUniversalTime());
+        }
+
+        var events = await _getCalendarEventsUseCaseManager.Execute(range, token);
         var response = _mapper.Map<IReadOnlyCollection<CalendarEventResponse>>(events);
 
         return Ok(response);
     }
+
+    /// <summary>
+    /// Сроки сдачи работ, доступных текущему пользователю (С11): появляются в календаре сами, без событий вручную.
+    /// Окно [from; to) не длиннее 400 дней; без границ — от двух месяцев назад до полугода вперёд
+    /// </summary>
+    [HttpGet("deadlines")]
+    public async Task<IActionResult> GetDeadlines(
+        [FromQuery] DateTimeOffset? from,
+        [FromQuery] DateTimeOffset? to,
+        [FromServices] Application.Abstractions.Services.Laboratories.Contracts.ILaboratoryService laboratories,
+        CancellationToken token)
+        => Ok(await laboratories.GetDeadlinesAsync(from, to, token));
 
     /// <summary>
     /// Удалить событие календаря
