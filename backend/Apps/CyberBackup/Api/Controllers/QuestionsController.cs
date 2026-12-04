@@ -19,6 +19,9 @@ namespace Api.Controllers;
 [Route("api/v1/questions")]
 public sealed class QuestionsController : PublicController
 {
+    /// <summary>Заголовок ключа идемпотентности отправки сообщения (UUID от клиента)</summary>
+    private const string IdempotencyKeyHeader = "Idempotency-Key";
+
     private readonly IQuestionService _service;
     private readonly IQuestionAttachmentStorage _storage;
 
@@ -30,8 +33,10 @@ public sealed class QuestionsController : PublicController
 
     /// <summary>Мои вопросы</summary>
     [HttpGet("my")]
-    public async Task<IActionResult> GetMyQuestions(CancellationToken ct)
-        => Ok(await _service.GetMyQuestionsAsync(ct));
+    public async Task<IActionResult> GetMyQuestions([FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct)
+        => Application.DTO.PageQuery.From(page, pageSize) is { } pageQuery
+            ? Ok(await _service.GetMyQuestionsPageAsync(pageQuery, ct))
+            : Ok(await _service.GetMyQuestionsAsync(ct));
 
     /// <summary>Детали вопроса</summary>
     [HttpGet("{questionId:guid}")]
@@ -51,9 +56,10 @@ public sealed class QuestionsController : PublicController
     public async Task<IActionResult> SendMessage(
         Guid questionId,
         [FromBody] ReplyToQuestionRequest request,
+        [FromHeader(Name = IdempotencyKeyHeader)] string? idempotencyKey,
         CancellationToken ct)
     {
-        await _service.SendStudentMessageAsync(questionId, request, ct);
+        await _service.SendStudentMessageAsync(questionId, request with { IdempotencyKey = idempotencyKey }, ct);
         return Ok();
     }
 
@@ -63,9 +69,12 @@ public sealed class QuestionsController : PublicController
     [RequestSizeLimit(53 * 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = 53 * 1024 * 1024)]
     public async Task<IActionResult> SendWithAttachments(Guid questionId,
-        [FromForm] QuestionMessageUploadRequest request, CancellationToken ct)
+        [FromForm] QuestionMessageUploadRequest request,
+        [FromHeader(Name = IdempotencyKeyHeader)] string? idempotencyKey,
+        CancellationToken ct)
     {
-        if (request.Files.Count > 5 || request.Files.Any(f => f.Length == 0 || f.Length > 10 * 1024 * 1024))
+        if (request.Files.Count > QuestionService.MaxAttachments
+            || request.Files.Any(f => f.Length == 0 || f.Length > QuestionService.MaxAttachmentBytes))
             throw new QuestionException(ErrorCodes.QuestionInvalidFile, "Допустимо до 5 непустых файлов по 10 МБ");
         var files = new List<UploadQuestionAttachmentDto>();
         try
@@ -73,7 +82,7 @@ public sealed class QuestionsController : PublicController
             foreach (var file in request.Files)
                 files.Add(new(file.OpenReadStream(), file.FileName, file.Length));
             await _service.SendStudentMessageAsync(questionId,
-                new ReplyToQuestionRequest { Content = request.Content ?? string.Empty }, ct, files);
+                new ReplyToQuestionRequest { Content = request.Content ?? string.Empty, IdempotencyKey = idempotencyKey }, ct, files);
             return Ok();
         }
         finally
@@ -91,7 +100,8 @@ public sealed class QuestionsController : PublicController
     {
         var file = await _service.DownloadAttachmentAsync(questionId, attachmentId, ct);
         return this.ProtectedFile(file.ContentType, file.FileName, file.FileSizeBytes, inline,
-            (destination, offset, length, token) => _storage.CopyToAsync(file.StoragePath, destination, offset, length, token));
+            (destination, offset, length, token) => _storage.CopyToAsync(file.StoragePath, destination, offset, length, token),
+            versionTag: attachmentId);
     }
 
     /// <summary>Закрыть вопрос</summary>
