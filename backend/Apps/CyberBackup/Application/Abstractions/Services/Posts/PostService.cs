@@ -30,8 +30,9 @@ public sealed class PostService : IPostService
 
         var currentUser = _jwtService.GetCurrentUser();
         var filterByStudentTeachers = currentUser.Role == UserRole.Student;
+        var isAdmin = currentUser.Role is UserRole.Admin or UserRole.SuperAdmin;
 
-        return _repository.GetPostsAsync(normalized, currentUser.UserId, filterByStudentTeachers, cancellationToken);
+        return _repository.GetPostsAsync(normalized, currentUser.UserId, filterByStudentTeachers, isAdmin, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -47,8 +48,15 @@ public sealed class PostService : IPostService
     }
 
     /// <inheritdoc />
-    public Task DeletePostAsync(Guid postId, CancellationToken cancellationToken)
+    public async Task DeletePostAsync(Guid postId, CancellationToken cancellationToken)
     {
-        return _repository.DeletePostAsync(postId, cancellationToken);
+        // Удаляет автор или администратор; чужой пост неотличим от несуществующего
+        var currentUser = _jwtService.GetCurrentUser();
+        var isAdmin = currentUser.Role is UserRole.Admin or UserRole.SuperAdmin;
+
+        var deleted = await _repository.DeletePostAsync(postId, currentUser.UserId, isAdmin, cancellationToken);
+
+        if (!deleted)
+            throw new BusinessException(ErrorCodes.PostNotFound, "Объявление не найдено");
     }
 }

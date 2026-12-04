@@ -22,6 +22,7 @@ public sealed class PostRepository : IPostRepository
         GetPostsRequest request,
         Guid currentUserId,
         bool filterByStudentTeachers,
+        bool isAdmin,
         CancellationToken cancellationToken)
     {
         const string sql = """
@@ -47,7 +48,8 @@ public sealed class PostRepository : IPostRepository
                                p.content AS "Content",
                                u.full_name AS "AuthorFullName",
                                p.category AS "Category",
-                               p.created_at_utc AS "CreatedAtUtc"
+                               p.created_at_utc AS "CreatedAtUtc",
+                               (@IsAdmin OR p.author_id = @CurrentUserId) AS "CanDelete"
                            FROM posts p
                            JOIN users u ON u.id = p.author_id
                            WHERE (@Category IS NULL OR p.category = @Category)
@@ -62,21 +64,22 @@ public sealed class PostRepository : IPostRepository
                                        AND ug.user_id = @CurrentUserId
                                  )
                              )
-                           ORDER BY p.created_at_utc DESC
+                           ORDER BY p.created_at_utc DESC, p.id DESC
                            OFFSET @Offset LIMIT @PageSize;
                            """;
 
         await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
-        using var grid = await connection.QueryMultipleAsync(sql, new
+        using var grid = await connection.QueryMultipleAsync(new CommandDefinition(sql, new
         {
             Category = (int?)request.Category,
             CurrentUserId = currentUserId,
             FilterByStudentTeachers = filterByStudentTeachers,
+            IsAdmin = isAdmin,
             AdminRole = (int)UserRole.Admin,
             SuperAdminRole = (int)UserRole.SuperAdmin,
             Offset = (request.Page - 1) * request.PageSize,
             request.PageSize
-        });
+        }, cancellationToken: cancellationToken));
 
         var totalCount = await grid.ReadSingleAsync<int>();
         var items = (await grid.ReadAsync<PostItemDto>()).ToList();
@@ -112,9 +115,24 @@ public sealed class PostRepository : IPostRepository
     }
 
     /// <inheritdoc />
-    public Task DeletePostAsync(Guid postId, CancellationToken cancellationToken)
+    public async Task<bool> DeletePostAsync(
+        Guid postId,
+        Guid currentUserId,
+        bool isAdmin,
+        CancellationToken cancellationToken)
     {
-        const string sql = "DELETE FROM posts WHERE id = @PostId";
-        return _connection.ExecuteAsync(sql, new { PostId = postId }, cancellationToken);
+        // Владение проверяется в том же запросе (по первичному ключу posts.id)
+        const string sql = """
+                           DELETE FROM posts
+                           WHERE id = @PostId
+                             AND (@IsAdmin OR author_id = @CurrentUserId)
+                           """;
+
+        var affected = await _connection.ExecuteAsync(
+            sql,
+            new { PostId = postId, CurrentUserId = currentUserId, IsAdmin = isAdmin },
+            cancellationToken);
+
+        return affected > 0;
     }
 }

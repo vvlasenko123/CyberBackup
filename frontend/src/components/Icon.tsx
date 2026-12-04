@@ -44,7 +44,8 @@ export type IconName =
     | 'checkCircle'
     | 'alertCircle'
     | 'clock'
-    | 'filter';
+    | 'filter'
+    | 'forum';
 
 interface IconProps {
     name: IconName;
@@ -126,6 +127,8 @@ export const Icon: React.FC<IconProps> = ({
         alertCircle: (<circle cx="12" cy="12" r="10" />),
         clock: (<><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></>),
         filter: (<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />),
+        // coolicons Chat_Conversation (docs/sources/figma-export/Communication)
+        forum: (<path d="M16 8h4a1 1 0 011 1v11l-3.333-2.769A1 1 0 0017.027 17H9a1 1 0 01-1-1v-3m8-5V5a1 1 0 00-1-1H4a1 1 0 00-1 1v11l3.333-2.769A1 1 0 016.973 13H8m8-5v4a1 1 0 01-1 1H8" />),
     };
 
     const pathContent = paths[name];

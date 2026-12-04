@@ -1,6 +1,8 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { it, expect, vi } from 'vitest';
+import { it, expect, vi, beforeEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
+import { API, server } from '../../../test/mocks/server';
 import { Sidebar } from './Sidebar';
 import DesktopOnlyScreen from '../../../pages/DesktopOnly/DesktopOnlyScreen';
 import { renderPage } from '../../../test/render';
@@ -8,15 +10,50 @@ import { setSession } from '../../../test/helpers/session';
 
 const user = { name: 'Иван Петров' };
 
+// Преподаватель и админ видят счётчик «ждут проверки» у пункта «Проверка»
+let summaryCalls = 0;
+beforeEach(() => {
+    summaryCalls = 0;
+    server.use(http.get(`${API}/public/api/v1/teacher/reports/summary`, () => {
+        summaryCalls += 1;
+        return HttpResponse.json({ pending: 6, pendingLong: 2, revision: 0, accepted: 0, total: 6, oldestPendingAtUtc: null, longWaitDays: 5 });
+    }));
+});
+
+it.each(['teacher', 'admin'] as const)('shows %s how many works wait for review and highlights the queue on a report', async role => {
+    renderPage(<Sidebar role={role} user={user} onLogout={vi.fn()} />, '/teacher/reports/:id', '/teacher/reports/r1');
+    const item = screen.getByRole('button', { name: /Проверка/ });
+    expect(await within(item).findByLabelText('ждут проверки: 6')).toHaveTextContent('6');
+    expect(item).toHaveAttribute('aria-current', 'page');
+});
+
+it('does not ask students for the review queue', () => {
+    renderPage(<Sidebar role="student" user={user} onLogout={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Проверка/ })).not.toBeInTheDocument();
+    expect(summaryCalls).toBe(0);
+});
+
 it('marks desktop-only sections on touch devices and keeps mobile-ready ones plain', () => {
     renderPage(<Sidebar role="student" user={user} onLogout={vi.fn()} touchDevice />);
-    expect(within(screen.getByRole('button', { name: /Лабораторные/ })).getByText('ПК')).toBeInTheDocument();
+    // CB-23: путь студента по лабораторным открыт на телефоне
+    expect(within(screen.getByRole('button', { name: /Лабораторные/ })).queryByText('ПК')).not.toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: /Главная/ })).queryByText('ПК')).not.toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: /^Профиль/ })).queryByText('ПК')).not.toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: /Вопросы/ })).queryByText('ПК')).not.toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: /Календарь/ })).queryByText('ПК')).not.toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: /Ведомость/ })).queryByText('ПК')).not.toBeInTheDocument();
     expect(within(screen.getByRole('button', { name: /прогресс/i })).queryByText('ПК')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: /Форум/ })).queryByText('ПК')).not.toBeInTheDocument();
+});
+
+it('keeps teacher labs desktop-only on touch devices', () => {
+    renderPage(<Sidebar role="teacher" user={user} onLogout={vi.fn()} touchDevice />);
+    expect(within(screen.getByRole('button', { name: /Лабораторные/ })).getByText('ПК')).toBeInTheDocument();
+});
+
+it.each(['student', 'teacher', 'admin'] as const)('offers the forum to %s', role => {
+    renderPage(<Sidebar role={role} user={user} onLogout={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /Форум/ })).toBeInTheDocument();
 });
 
 it('shows no badges on desktop', () => {
@@ -42,4 +79,12 @@ it('offers a way back to the dashboard from the desktop-only stub', async () => 
 it('hides the back button without a session', () => {
     renderPage(<DesktopOnlyScreen />);
     expect(screen.queryByRole('button', { name: 'Вернуться на главную' })).not.toBeInTheDocument();
+});
+
+it('offers analytics to teachers and admins, also on touch devices', () => {
+    const { unmount } = renderPage(<Sidebar role="teacher" user={user} onLogout={vi.fn()} touchDevice />);
+    expect(within(screen.getByRole('button', { name: /Аналитика/ })).queryByText('ПК')).not.toBeInTheDocument();
+    unmount();
+    renderPage(<Sidebar role="admin" user={user} onLogout={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /Аналитика/ })).toBeInTheDocument();
 });
