@@ -119,6 +119,21 @@
     background: #20252b;
 }
 
+/* Группа при большом числе групп — CustomSelect в стиле полей фильтра */
+.stmt-group-select {
+    flex: 0 1 220px;
+    min-width: 160px;
+}
+
+.stmt-group-select .csel-trigger {
+    min-height: 38px;
+    padding: 9px 14px;
+    border-color: rgba(255, 255, 255, 0.1);
+    background: #20252b;
+    font-size: 13px;
+    font-weight: 500;
+}
+
 .stmt-filter-input {
     flex: 1;
     max-width: 280px;
@@ -581,6 +596,16 @@
 
     .stmt-toolbar {
         margin-bottom: 14px;
+    }
+
+    .stmt-group-select {
+        flex: none;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .stmt-group-select .csel-trigger {
+        font-size: 16px;
     }
 
     .stmt-filter-select,

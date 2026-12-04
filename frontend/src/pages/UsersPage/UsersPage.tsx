@@ -73,7 +73,18 @@ const TEXT = {
     prev: 'Предыдущая страница',
     next: 'Следующая страница',
     deleteTitle: 'Удалить пользователя?',
-    deleteText: (name: string) => `Учётная запись «${name}» будет удалена, все её сессии закроются. Отчёты, оценки и вопросы студента удалятся вместе с ней. Если человек просто ушёл, лучше заблокировать. Отменить удаление нельзя.`,
+    /** Текст зависит от роли удаляемого: что именно удалит сервер (каскады в БД), см. DeleteUserService */
+    deleteText: (name: string, role: number) => {
+        const head = `Учётная запись «${name}» будет удалена, все её сессии закроются.`;
+        const tail = 'Если человек просто ушёл, лучше заблокировать. Отменить удаление нельзя.';
+        const middle = role === 0
+            ? 'Отчёты, оценки и вопросы студента удалятся вместе с ней.'
+            : role === 1
+                ? 'Созданные им работы останутся без автора, а сам он исчезнет из своих групп. Его новости, события календаря, ответы на вопросы и сообщения на форуме удалятся. Проверенные им отчёты и оценки студентов сохранятся.'
+                : 'Новости и события календаря, которые он создал, удалятся вместе с ней.';
+        return `${head} ${middle} ${tail}`;
+    },
+    roleField: 'Роль',
     blockTitle: 'Заблокировать пользователя?',
     blockText: (name: string) => `«${name}» не сможет войти, открытые сессии закроются. Работы и оценки сохранятся, разблокировать можно в любой момент.`,
     unblockTitle: 'Разблокировать пользователя?',
@@ -99,6 +110,9 @@ interface UsersResult {
 
 const roleOf = (value: string | null): RoleFilter =>
     (ROLE_FILTERS as string[]).includes(value ?? '') ? value as RoleFilter : 'all';
+
+/** Роли, которые можно выдать из формы (суперадмин создаётся только сидом) */
+const ROLE_OPTIONS = [0, 1, 2].map(value => ({ value: String(value), label: ROLE_LABELS[value] }));
 
 const tabCount = (filter: RoleFilter, counts: RoleCounts | undefined) =>
     !counts ? null : filter === 'all' ? counts.student + counts.teacher + counts.admin : counts[filter];
@@ -325,7 +339,7 @@ export const UsersPage: React.FC = () => {
     };
 
     const dialog = pending && {
-        delete: { title: TEXT.deleteTitle, text: TEXT.deleteText(pending.user.fullName), confirm: TEXT.remove, busy: 'Удаляем…', danger: true },
+        delete: { title: TEXT.deleteTitle, text: TEXT.deleteText(pending.user.fullName, pending.user.role), confirm: TEXT.remove, busy: 'Удаляем…', danger: true },
         block: { title: TEXT.blockTitle, text: TEXT.blockText(pending.user.fullName), confirm: TEXT.block, busy: 'Блокируем…', danger: true },
         unblock: { title: TEXT.unblockTitle, text: TEXT.unblockText(pending.user.fullName), confirm: TEXT.unblock, busy: 'Сохраняем…', danger: false },
         reset: { title: TEXT.resetTitle, text: TEXT.resetText(pending.user.email), confirm: 'Отправить', busy: 'Отправляем…', danger: false },
@@ -458,13 +472,9 @@ export const UsersPage: React.FC = () => {
                                 onChange={e => setForm(f => ({ ...f, password: e.target.value }))} />
                         </div>
                         <div className="users-modal__field">
-                            <label className="users-modal__label">Роль</label>
-                            <select className="users-modal__select" value={form.role}
-                                onChange={e => setForm(f => ({ ...f, role: Number(e.target.value) }))}>
-                                <option value={0}>Студент</option>
-                                <option value={1}>Преподаватель</option>
-                                <option value={2}>Администратор</option>
-                            </select>
+                            <span className="users-modal__label" aria-hidden="true">{TEXT.roleField}</span>
+                            <CustomSelect aria-label={TEXT.roleField} value={String(form.role)} options={ROLE_OPTIONS}
+                                onChange={value => setForm(f => ({ ...f, role: Number(value) }))} />
                         </div>
                         {createError && <div className="users-modal__error">{createError}</div>}
                         <div className="users-modal__actions">
@@ -498,13 +508,9 @@ export const UsersPage: React.FC = () => {
                                 onChange={e => setEditForm(f => ({ ...f, email: e.target.value }))} />
                         </div>
                         <div className="users-modal__field">
-                            <label className="users-modal__label">Роль</label>
-                            <select className="users-modal__select" value={editForm.role}
-                                onChange={e => setEditForm(f => ({ ...f, role: Number(e.target.value) }))}>
-                                <option value={0}>Студент</option>
-                                <option value={1}>Преподаватель</option>
-                                <option value={2}>Администратор</option>
-                            </select>
+                            <span className="users-modal__label" aria-hidden="true">{TEXT.roleField}</span>
+                            <CustomSelect aria-label={TEXT.roleField} value={String(editForm.role)} options={ROLE_OPTIONS}
+                                onChange={value => setEditForm(f => ({ ...f, role: Number(value) }))} />
                         </div>
                         <div className="users-modal__field">
                             <label className="users-modal__label">Аккаунт</label>

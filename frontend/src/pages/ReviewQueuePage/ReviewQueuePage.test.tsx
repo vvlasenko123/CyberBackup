@@ -117,9 +117,11 @@ describe('ReviewQueuePage', () => {
         const user = userEvent.setup();
         await screen.findByText('Ольга Соколова');
         await user.click(screen.getByRole('button', { name: /Принятые/ }));
-        await user.selectOptions(screen.getByRole('combobox', { name: 'Группа' }), 'КБ-201');
-        await user.selectOptions(screen.getByRole('combobox', { name: 'Работа' }), 'lab-1');
-        await user.click(screen.getByRole('button', { name: /Сдан/ }));
+        await user.click(screen.getByRole('combobox', { name: 'Группа' }));
+        await user.click(await screen.findByRole('option', { name: 'КБ-201' }));
+        await user.click(screen.getByRole('combobox', { name: 'Работа' }));
+        await user.click(await screen.findByRole('option', { name: 'SQL Workshop' }));
+        await user.click(screen.getByRole('button', { name: 'Сначала старые' }));
         await user.type(screen.getByRole('searchbox'), 'Ольга');
         await waitFor(() => expect(screen.getByLabelText('Address').textContent).toContain('q='));
         const address = new URLSearchParams(screen.getByLabelText('Address').textContent ?? '');
@@ -140,11 +142,30 @@ describe('ReviewQueuePage', () => {
         renderQueue('/teacher/reports?tab=revision&group=%D0%A0%D0%98-101&q=SQL');
         await screen.findByText('Ольга Соколова');
         expect(screen.getByRole('button', { name: /Нужны правки/ })).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.getByRole('combobox', { name: 'Группа' })).toHaveValue('РИ-101');
+        expect(screen.getByRole('combobox', { name: 'Группа' })).toHaveTextContent('РИ-101');
         expect(screen.getByRole('searchbox')).toHaveValue('SQL');
         expect(requests[0].searchParams.get('status')).toBe('3');
         // Не в очереди по умолчанию — без кнопки «Начать с самой старой»
         expect(screen.queryByRole('button', { name: 'Начать с самой старой' })).not.toBeInTheDocument();
+    });
+
+    it('names the order button by the current order and hints what a click does (UI-26)', async () => {
+        setSession('teacher');
+        mockQueue();
+        renderQueue();
+        const user = userEvent.setup();
+        await screen.findByText('Ольга Соколова');
+        expect(document.querySelector('select')).toBeNull();
+        const sort = screen.getByRole('button', { name: 'Сначала старые' });
+        expect(sort).toHaveTextContent('Сначала старые');
+        expect(sort).not.toHaveAttribute('aria-label');
+        expect(sort).toHaveAttribute('title', 'Нажмите, чтобы сначала показать новые');
+        expect(screen.getByRole('columnheader', { name: 'Ждёт' })).toHaveAttribute('aria-sort', 'ascending');
+        await user.click(sort);
+        const newest = await screen.findByRole('button', { name: 'Сначала новые' });
+        expect(newest).toHaveAttribute('title', 'Нажмите, чтобы сначала показать старые');
+        expect(screen.getByRole('columnheader', { name: 'Ждёт' })).toHaveAttribute('aria-sort', 'descending');
+        expect(screen.getByLabelText('Address')).toHaveTextContent('sort=newest');
     });
 
     it('says the queue is clear when nothing waits', async () => {

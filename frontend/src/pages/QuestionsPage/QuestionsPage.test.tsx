@@ -41,7 +41,8 @@ it('keeps the teacher list consistent when an earlier filter request fails late'
         }));
     renderPage(<QuestionsPage />); const user = userEvent.setup();
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить вопросы');
-    await user.selectOptions(screen.getAllByRole('combobox')[0], '0');
+    await user.click(screen.getByRole('combobox', { name: 'Статус' }));
+    await user.click(screen.getByRole('option', { name: 'Открытые' }));
     expect(await screen.findByText('Как начать?')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(calls).toBe(2);
@@ -51,8 +52,11 @@ it('sends teacher status, laboratory and search filters to the API', async () =>
     server.use(http.get(`${API}/public/api/v1/teacher/questions/lab-titles`, () => HttpResponse.json(['Сети'])),
         http.get(`${API}/public/api/v1/teacher/questions`, ({ request }) => { params = new URL(request.url).searchParams; return HttpResponse.json({ items: [question], totalCount: 1 }); }));
     renderPage(<QuestionsPage />); const user = userEvent.setup(); await screen.findByText('Как начать?');
-    await user.selectOptions(screen.getAllByRole('combobox')[0], '2');
-    await user.selectOptions(screen.getAllByRole('combobox')[1], 'Сети');
+    expect(document.querySelector('select')).toBeNull();
+    await user.click(screen.getByRole('combobox', { name: 'Статус' }));
+    await user.click(screen.getByRole('option', { name: 'Закрытые' }));
+    await user.click(screen.getByRole('combobox', { name: 'Лабораторная' }));
+    await user.click(screen.getByRole('option', { name: 'Сети' }));
     await user.type(screen.getByRole('textbox'), 'Иван');
     await waitFor(() => expect(Object.fromEntries(params)).toMatchObject({ status: '2', laboratoryTitle: 'Сети', search: 'Иван' }));
     await screen.findByText('Как начать?');

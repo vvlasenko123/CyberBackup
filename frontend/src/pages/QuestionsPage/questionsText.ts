@@ -5,6 +5,8 @@ export const QUESTIONS_TEXT = {
     back: 'Назад к вопросам',
     allStatuses: 'Все статусы',
     allLabs: 'Все лабораторные',
+    statusFilterLabel: 'Статус',
+    labFilterLabel: 'Лабораторная',
     searchPlaceholder: 'Поиск по студенту или тексту…',
     questionLoading: 'Загрузка вопроса',
     formLoading: 'Загрузка формы',

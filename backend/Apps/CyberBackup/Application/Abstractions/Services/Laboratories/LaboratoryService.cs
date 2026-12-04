@@ -1040,6 +1040,11 @@ public sealed class LaboratoryService : ILaboratoryService
         }
     }
 
+    /// <summary>
+    /// Краткое описание видно в карточке списка работ; клиент держит тот же предел (SHORT_DESCRIPTION_MAX_LENGTH)
+    /// </summary>
+    public const int ShortDescriptionMaxLength = 300;
+
     private static void ValidateLaboratory(CreateLaboratoryRequest request, bool expectedFlagRequired)
     {
         if (string.IsNullOrWhiteSpace(request.Title))
@@ -1052,9 +1057,10 @@ public sealed class LaboratoryService : ILaboratoryService
             throw new LaboratoryException(ErrorCodes.LaboratoryTitleTooLong, "Название лабораторной работы слишком длинное");
         }
 
-        if (request.ShortDescription.Length > 1000)
+        if (request.ShortDescription.Length > ShortDescriptionMaxLength)
         {
-            throw new LaboratoryException(ErrorCodes.LaboratoryShortDescriptionTooLong, "Краткое описание слишком длинное");
+            throw new LaboratoryException(ErrorCodes.LaboratoryShortDescriptionTooLong,
+                $"Краткое описание длиннее {ShortDescriptionMaxLength} символов");
         }
 
         if (string.IsNullOrWhiteSpace(request.Description))

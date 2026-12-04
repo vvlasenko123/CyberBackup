@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import axiosInstance from '../../utils/axiosInstance';
+import GroupPicker from '../GroupPicker/GroupPicker';
 import './LaboratoryGroups.css';
 
 type Group = { id: string; name: string };
@@ -7,10 +8,26 @@ type Props = {
     groupIds: string[];
     restricted: boolean;
     disabled?: boolean;
+    invalid?: boolean;
+    describedBy?: string;
+    /** Класс подписи «Группы», чтобы она совпадала с подписями соседних полей формы */
+    labelClassName?: string;
     onChange: (groupIds: string[], restricted: boolean) => void;
 };
 
-export default function LaboratoryGroups({ groupIds, restricted, disabled, onChange }: Props) {
+const TEXT = {
+    label: 'Группы',
+    all: 'Все группы',
+    placeholder: 'Выберите группы',
+    unavailable: (id: string) => `Недоступная группа (${id})`,
+    loadError: 'Не удалось загрузить группы.',
+    retry: 'Повторить',
+    empty: 'Нет доступных групп. Обратитесь к администратору.',
+    help: 'Выберите хотя бы одну группу.',
+};
+
+/** Кому назначить работу: «Все группы» или выбранные группы преподавателя (мастер работы, копирование). */
+export default function LaboratoryGroups({ groupIds, restricted, disabled, invalid, describedBy, labelClassName, onChange }: Props) {
     const id = useId();
     const [groups, setGroups] = useState<Group[]>([]);
     const [loading, setLoading] = useState(true);
@@ -28,43 +45,32 @@ export default function LaboratoryGroups({ groupIds, restricted, disabled, onCha
         return () => { active = false; };
     }, [attempt]);
 
+    // Сохранённая группа, которой нет в списке (чужая или удалённая), остаётся видна и её можно снять
     const options = [...groups, ...groupIds.filter(groupId => !groups.some(g => g.id === groupId))
-        .map(groupId => ({ id: groupId, name: `Недоступная группа (${groupId})` }))];
-
-    const selection = restricted
-        ? options.filter(group => groupIds.includes(group.id)).map(group => group.name).join(', ') || 'Выберите группы'
-        : 'Все группы';
+        .map(groupId => ({ id: groupId, name: TEXT.unavailable(groupId) }))];
 
     return (
-        <fieldset className="laboratory-groups" disabled={disabled}>
-            <legend id={`${id}-label`}>Группы</legend>
-            <details className="laboratory-groups-dropdown">
-                <summary aria-labelledby={`${id}-label ${id}-selection`} tabIndex={disabled ? -1 : 0}
-                    onClick={event => { if (disabled) event.preventDefault(); }}>
-                    <span id={`${id}-selection`}>{selection}</span>
-                </summary>
-                <div className="laboratory-groups-options">
-                    <label>
-                        <input type="checkbox" checked={!restricted} onChange={() => onChange([], false)} />
-                        Все группы
-                    </label>
-                    {loading && <p role="status">Загрузка групп…</p>}
-                    {error && <div role="alert">Не удалось загрузить группы. <button type="button"
-                        onClick={() => setAttempt(value => value + 1)}>Повторить</button></div>}
-                    {!loading && !error && groups.length === 0 && <p>Нет доступных групп. Обратитесь к администратору.</p>}
-                    {options.map(group => <label key={group.id}>
-                        <input type="checkbox" checked={restricted && groupIds.includes(group.id)}
-                            onChange={event => {
-                                const selected = event.target.checked
-                                    ? [...groupIds, group.id] : groupIds.filter(value => value !== group.id);
-                                onChange(selected, selected.length > 0);
-                            }} />
-                        {group.name}
-                    </label>)}
-                </div>
-            </details>
-            {restricted && groupIds.length === 0 &&
-                <p className="laboratory-groups-help">Выберите хотя бы одну группу.</p>}
-        </fieldset>
+        <div className="laboratory-groups">
+            <span className={labelClassName ?? 'laboratory-groups__label'} id={`${id}-label`}>{TEXT.label}</span>
+            <GroupPicker
+                label={TEXT.label}
+                labelledBy={`${id}-label`}
+                options={options}
+                selected={restricted ? groupIds : []}
+                allOption={{ label: TEXT.all, selected: !restricted, onSelect: () => onChange([], false) }}
+                // Снятая последняя группа возвращает работу всем — как раньше
+                onChange={selected => onChange(selected, selected.length > 0)}
+                placeholder={TEXT.placeholder}
+                loading={loading}
+                emptyText={error ? undefined : TEXT.empty}
+                disabled={disabled}
+                invalid={invalid}
+                describedBy={describedBy}
+            />
+            {error && <div className="laboratory-groups__error" role="alert">
+                {TEXT.loadError} <button type="button" onClick={() => setAttempt(value => value + 1)} disabled={disabled}>{TEXT.retry}</button>
+            </div>}
+            {restricted && groupIds.length === 0 && <p className="laboratory-groups-help">{TEXT.help}</p>}
+        </div>
     );
 }

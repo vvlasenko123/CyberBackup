@@ -113,16 +113,17 @@
     color: rgba(255, 255, 255, 0.25);
 }
 
+/* Категория объявления — общий CustomSelect, подогнанный под поле заголовка рядом */
 .dash-create-post-select {
+    width: 180px;
+    flex-shrink: 0;
+}
+
+.dash-create-post-select .csel-trigger {
+    height: 100%;
     background: #0e1621;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    padding: 9px 12px;
-    color: #fff;
+    border-color: rgba(255, 255, 255, 0.1);
     font-size: 13px;
-    font-family: var(--font-body);
-    outline: none;
-    cursor: pointer;
 }
 
 .dash-create-post-textarea {
@@ -549,9 +550,13 @@
     }
 
     .dash-create-post-input,
-    .dash-create-post-select,
+    .dash-create-post-select .csel-trigger,
     .dash-create-post-textarea {
         font-size: 16px;
+    }
+
+    .dash-create-post-select {
+        width: 100%;
     }
 
     .dash-create-post-submit {

@@ -407,7 +407,7 @@ export default function QuestionDetailPage() {
                                 {files.length > 0 && <ul className="qst-selected-files" aria-label="Прикреплённые файлы">
                                     {files.map((file, index) => <li key={`${file.name}-${index}`}>
                                         <FileTypeIcon name={file.name} />
-                                        <span className="qst-selected-files__name">{file.name}</span>
+                                        <span className="qst-selected-files__name" title={file.name}>{file.name}</span>
                                         <span className="qst-selected-files__size">{formatFileSize(file.size)}</span>
                                         <button type="button" disabled={sending} aria-label={DETAIL_TEXT.remove(file.name)}
                                             onClick={() => removeFile(index)}>×</button>

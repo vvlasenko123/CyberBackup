@@ -69,16 +69,16 @@ it('phone teacher creates an event for the selected hour through the existing AP
             return new HttpResponse(null, { status: 204 });
         }),
     );
-    const { container } = renderPage(<CalendarPage />);
+    renderPage(<CalendarPage />);
     await waitFor(() => expect(screen.queryByText('Загружаем события…')).not.toBeInTheDocument());
     const user = userEvent.setup();
     const target = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 12);
     const label = target.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
     await user.click(screen.getByRole('button', { name: label }));
     await user.click(screen.getByRole('button', { name: 'Создать событие в 14:00' }));
-    const inputs = container.querySelectorAll<HTMLInputElement>('input[type=datetime-local]');
     target.setHours(14, 0, 0, 0);
-    expect(new Date(inputs[0].value).toISOString()).toBe(target.toISOString());
+    const pad = (n: number) => String(n).padStart(2, '0');
+    expect(screen.getByRole('textbox', { name: 'Начало *' })).toHaveValue(`${pad(target.getDate())}.${pad(target.getMonth() + 1)}.${target.getFullYear()}, 14:00`);
     await user.type(screen.getByPlaceholderText('Введите название'), 'Мобильное событие');
     await user.click(screen.getByRole('button', { name: 'Создать' }));
     expect(await screen.findByText('Мобильное событие')).toBeInTheDocument();
@@ -100,15 +100,21 @@ it('teacher creates an event with UTC dates and deletes their own event', async 
         http.post(`${API}/public/calendar/event`, async ({ request }) => {
             body = await request.json(); events = [{ ...(body as object), id: 'e1', userId: 'user-1' }]; return new HttpResponse(null, { status: 201 });
         }), http.delete(`${API}/public/calendar/event/e1`, () => { deleted++; return new HttpResponse(null, { status: 204 }); }));
-    const { container } = renderPage(<CalendarPage />); const user = userEvent.setup();
+    renderPage(<CalendarPage />); const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /Добавить/ }));
     await user.type(screen.getByPlaceholderText('Введите название'), 'Практика');
-    const date = new Date(); const local = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    const inputs = container.querySelectorAll('input[type=datetime-local]');
-    fireEvent.change(inputs[0], { target: { value: `${local}T10:00` } }); fireEvent.change(inputs[1], { target: { value: `${local}T11:00` } });
+    const date = new Date(); const pad = (n: number) => String(n).padStart(2, '0');
+    const local = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    const shown = `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
+    fireEvent.change(screen.getByRole('textbox', { name: 'Начало *' }), { target: { value: `${shown}, 10:00` } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Конец *' }), { target: { value: `${shown}, 11:00` } });
+    // Тип события — общий выпадающий список
+    await user.click(screen.getByRole('combobox', { name: 'Тип события Лекция' }));
+    await user.click(screen.getByRole('option', { name: 'Экзамен' }));
     await user.click(screen.getByRole('button', { name: 'Создать' }));
     expect(await screen.findByText(/Практика/)).toBeInTheDocument();
-    expect(body).toMatchObject({ title: 'Практика', startsAtUtc: new Date(`${local}T10:00`).toISOString(), endsAtUtc: new Date(`${local}T11:00`).toISOString() });
+    expect(body).toMatchObject({ title: 'Практика', eventType: 2, startsAtUtc: new Date(`${local}T10:00`).toISOString(), endsAtUtc: new Date(`${local}T11:00`).toISOString() });
+    expect(body).not.toHaveProperty('notifyAtUtc');
     await user.click(screen.getByTitle('Удалить'));
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Удалить' }));
     await waitFor(() => expect(screen.queryByText(/Практика/)).not.toBeInTheDocument()); expect(deleted).toBe(1);
@@ -239,4 +245,33 @@ it('keeps the events when deadlines fail and retries only the deadlines', async 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('Ближайших сроков нет')).toBeInTheDocument();
     expect(deadlineCalls).toBe(2);
+});
+
+it('marks busy days in the month grid and lists the full day under the grid for a narrow window', async () => {
+    setSession('teacher');
+    const day = new Date(); day.setHours(16, 0, 0, 0);
+    const deadline = new Date(day); deadline.setHours(23, 59);
+    server.use(
+        http.get(`${API}/public/calendar/events`, () => HttpResponse.json([
+            { id: 'own', userId: 'user-1', title: 'Длинная лекция про сетевую безопасность', eventType: 0, startsAtUtc: day.toISOString(), endsAtUtc: day.toISOString() },
+        ])),
+        http.get(`${API}/public/calendar/deadlines`, () => HttpResponse.json([
+            { laboratoryId: 'lab-x', title: 'XSS Workshop', block: 'Веб', deadlineAtUtc: deadline.toISOString() },
+        ])));
+    renderPage(<CalendarPage />);
+    const marker = await screen.findByRole('button', { name: /: 2 события, показать список$/ });
+    // Полные подписи — в подсказке маркера, по порядку времени
+    expect(marker).toHaveAttribute('title', '16:00 Длинная лекция про сетевую безопасность\nСрок: XSS Workshop');
+    expect(marker.querySelectorAll('.cal-day__dot')).toHaveLength(2);
+    const user = userEvent.setup();
+    await user.click(marker);
+    const list = screen.getByRole('list', { name: /^События / });
+    expect(within(list).getAllByRole('listitem').map(item => item.textContent)).toEqual([
+        expect.stringContaining('Длинная лекция про сетевую безопасность'), expect.stringContaining('Срок: XSS Workshop'),
+    ]);
+    expect(within(list).getByRole('link', { name: 'Срок: XSS Workshop' })).toHaveAttribute('href', '/labs/lab-x');
+    expect(within(list).getByRole('button', { name: 'Удалить Длинная лекция про сетевую безопасность' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3 })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Закрыть список дня' }));
+    expect(screen.queryByRole('list', { name: /^События / })).not.toBeInTheDocument();
 });

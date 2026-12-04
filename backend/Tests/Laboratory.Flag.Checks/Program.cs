@@ -40,6 +40,8 @@ try
 
     // Работа, созданная до CB-18, — колонок режима ещё нет
     var hashes = new LaboratoryFlagHashService();
+    // Автор работ ведёт группу студентов: работа «для всех групп» видна только так (L-22)
+    Guid? labOwnerId = null;
     var legacyLab = await CreateLab("Legacy", "NEO{legacy}");
     foreach (var migration in migrations.Skip(personalAt))
         await migration.MigrateUp(default);
@@ -77,6 +79,13 @@ try
     var now = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
     var studentA = await CreateUser("a@example.com", UserRole.Student);
     var studentB = await CreateUser("b@example.com", UserRole.Student);
+    labOwnerId = await CreateUser("owner@example.com", UserRole.Teacher);
+    var group = Guid.NewGuid();
+    await db.ExecuteAsync("INSERT INTO groups (id, name, created_at) VALUES (@Id, 'ИБ-1', now())", new { Id = group }, default);
+    await db.ExecuteAsync("INSERT INTO teacher_groups (teacher_id, group_id, added_at_utc) VALUES (@T, @G, now())",
+        new { T = labOwnerId, G = group }, default);
+    foreach (var member in new[] { studentA, studentB })
+        await db.ExecuteAsync("INSERT INTO user_groups (user_id, group_id) VALUES (@U, @G)", new { U = member, G = group }, default);
     var lab1 = await CreateLab("Lab 1", "NEO{one}");
     var lab2 = await CreateLab("Lab 2", "NEO{two}");
     var time = new ManualTime(now);
@@ -186,10 +195,9 @@ try
     var author = await CreateUser("author@example.com", UserRole.Teacher);
     var otherTeacher = await CreateUser("other@example.com", UserRole.Teacher);
     var studentC = await CreateUser("c@example.com", UserRole.Student);
-    var group = Guid.NewGuid();
-    await db.ExecuteAsync("INSERT INTO groups (id, name, created_at) VALUES (@Id, 'ИБ-1', now())", new { Id = group }, default);
-    foreach (var member in new[] { studentA, studentB, studentC })
-        await db.ExecuteAsync("INSERT INTO user_groups (user_id, group_id) VALUES (@U, @G)", new { U = member, G = group }, default);
+    await db.ExecuteAsync("INSERT INTO user_groups (user_id, group_id) VALUES (@U, @G)", new { U = studentC, G = group }, default);
+    await db.ExecuteAsync("INSERT INTO teacher_groups (teacher_id, group_id, added_at_utc) VALUES (@T, @G, now())",
+        new { T = author, G = group }, default);
 
     var created = await PersonalServiceFor(author, UserRole.Teacher).CreateLaboratoryAsync(new CreateLaboratoryRequest
     {
@@ -266,7 +274,8 @@ try
     Check(!staleC.IsCorrect && freshC.IsCorrect, "old flag stops working after regeneration, new one works");
 
     // Старая работа по-прежнему проверяется общим хэшем
-    await db.ExecuteAsync("UPDATE laboratory_works SET is_published = true WHERE id = @Id", new { Id = legacyLab }, default);
+    await db.ExecuteAsync("UPDATE laboratory_works SET is_published = true, created_by_teacher_id = @Owner WHERE id = @Id",
+        new { Id = legacyLab, Owner = author }, default);
     var legacyAccepted = await PersonalServiceFor(studentC, UserRole.Student).SubmitFlagAsync(
         legacyLab, new SubmitLaboratoryFlagRequest { Flag = "NEO{legacy}" }, default);
     Check(legacyAccepted.IsCorrect, "legacy static laboratory accepts its shared flag");
@@ -308,9 +317,9 @@ try
         var id = Guid.NewGuid();
         await db.ExecuteAsync("""
             INSERT INTO laboratory_works (id, title, short_description, description, narrative, goal, difficulty, block,
-                max_points, has_flag, expected_flag_hash, is_published, sort_order, create_date_utc)
-            VALUES (@Id, @Title, '', 'Описание', '', '', 1, 'Блок', 10, true, @Hash, true, 1, now())
-            """, new { Id = id, Title = title, Hash = hashes.HashFlag(flag) }, default);
+                max_points, has_flag, expected_flag_hash, is_published, sort_order, create_date_utc, created_by_teacher_id)
+            VALUES (@Id, @Title, '', 'Описание', '', '', 1, 'Блок', 10, true, @Hash, true, 1, now(), @Owner)
+            """, new { Id = id, Title = title, Hash = hashes.HashFlag(flag), Owner = labOwnerId }, default);
         return id;
     }
 

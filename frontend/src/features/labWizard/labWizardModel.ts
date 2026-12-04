@@ -20,7 +20,7 @@ export type LabForm = {
     credentials: string;
     groupIds: string[];
     restrictToGroups: boolean;
-    deadline: string; // datetime-local, время устройства
+    deadline: string; // «2026-12-04T16:40» (как у datetime-local), время устройства
     isPublished: boolean;
     sortOrder: number;
 };
@@ -47,12 +47,15 @@ export const STEP_TITLES: Record<Step, string> = {
     preview: 'Предпросмотр',
 };
 
-export const LIMITS = { title: 255, shortDescription: 1000, block: 255, maxPoints: 1000, hints: 20 } as const;
+/** Краткое описание в списке работ: не длиннее 300 символов (то же правило на сервере). */
+export const SHORT_DESCRIPTION_MAX_LENGTH = 300;
+
+export const LIMITS = { title: 255, shortDescription: SHORT_DESCRIPTION_MAX_LENGTH, block: 255, maxPoints: 1000, hints: 20 } as const;
 
 export const ERRORS = {
     titleRequired: 'Введите название работы',
     titleLong: `Название — не длиннее ${LIMITS.title} символов`,
-    shortLong: `Краткое описание — не длиннее ${LIMITS.shortDescription} символов`,
+    shortLong: `Краткое описание — не длиннее ${LIMITS.shortDescription} символов. Сократите текст`,
     blockRequired: 'Укажите блок, например «Веб-безопасность»',
     pointsRequired: `Баллы — целое число от 1 до ${LIMITS.maxPoints}`,
     descriptionRequired: 'Опишите задание: что студент должен сделать',
@@ -88,7 +91,8 @@ export function stepErrors(step: Step, state: WizardState, options: { hasExpecte
     if (step === 'basics') {
         if (!form.title.trim()) errors.title = ERRORS.titleRequired;
         else if (form.title.trim().length > LIMITS.title) errors.title = ERRORS.titleLong;
-        if (form.shortDescription.trim().length > LIMITS.shortDescription) errors.shortDescription = ERRORS.shortLong;
+        // Считаем как счётчик под полем — весь текст; старый длинный текст не обрезается молча, а не пускает дальше
+        if (form.shortDescription.length > LIMITS.shortDescription) errors.shortDescription = ERRORS.shortLong;
         if (!form.block.trim()) errors.block = ERRORS.blockRequired;
         if (!isInteger(form.maxPoints, 1, LIMITS.maxPoints)) errors.maxPoints = ERRORS.pointsRequired;
     } else if (step === 'content') {

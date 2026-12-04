@@ -209,17 +209,6 @@
     box-sizing: border-box;
 }
 
-.users-modal__select {
-    width: 100%;
-    padding: 8px 12px;
-    border-radius: 8px;
-    border: 1px solid #374151;
-    background: #111827;
-    color: #F9FAFB;
-    font-size: 14px;
-    box-sizing: border-box;
-}
-
 .users-modal__error {
     color: #EF4444;
     font-size: 13px;
@@ -693,14 +682,40 @@
     .users-search-field, .users-group-filter { flex: 1 1 100%; }
     .users-filters .users-search { font-size: 16px; }
 
-    /* Таблица превращается в карточки: подписи колонок не нужны, главное — имя, роль и действия */
+    .users-table--m07 .users-row-actions { justify-content: flex-start; }
+    .users-table--m07 .users-row-actions .users-btn-secondary { min-height: 44px; }
+}
+
+/* Страница не шире своей колонки: длинные адреса и группы переносятся, а не дают горизонтальную прокрутку */
+.users-page { min-width: 0; }
+.users-table--m07 td { overflow-wrap: anywhere; }
+
+/* Узкое окно (< 1000 px, вместе с меню слева): строки таблицы превращаются в карточки (UI-35) */
+@media (max-width: 999.98px) {
     .users-table--m07 thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     .users-table--m07, .users-table--m07 tbody, .users-table--m07 tr, .users-table--m07 td { display: block; width: 100%; }
-    .users-table--m07 tr { position: relative; padding: 12px 14px; border-bottom: 1px solid #374151; }
-    .users-table--m07 td { padding: 2px 0; border: 0; box-sizing: border-box; }
-    .users-table--m07 td:nth-child(2), .users-table--m07 td:nth-child(3), .users-table--m07 td:nth-child(4) {
-        display: inline-block; width: auto; margin-right: 10px; margin-top: 6px;
+    .users-table--m07 tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        column-gap: 12px;
+        padding: 12px 14px;
+        border-bottom: 1px solid #374151;
+        box-sizing: border-box;
     }
-    .users-table--m07 .users-row-actions { justify-content: flex-start; margin-top: 10px; }
-    .users-table--m07 .users-row-actions .users-btn-secondary { min-height: 44px; }
+    .users-table--m07 tr:last-child { border-bottom: 0; }
+    .users-table--m07 td { padding: 2px 0; border: 0; box-sizing: border-box; min-width: 0; }
+    .users-table--m07 td:nth-child(1) { grid-column: 1; grid-row: 1; }
+    /* Роль, группа и статус — строками под именем, действия — справа на всю высоту карточки */
+    .users-table--m07 td:nth-child(2), .users-table--m07 td:nth-child(3), .users-table--m07 td:nth-child(4) {
+        grid-column: 1; margin-top: 4px;
+    }
+    .users-table--m07 td:nth-child(5) { grid-column: 2; grid-row: 1 / span 4; width: auto; }
+    .users-table--m07 thead th:first-child, .users-table--m07 thead th:last-child { border-radius: 0; }
+}
+
+@media (max-width: 767.98px) {
+    /* На телефоне действия уходят под карточку, чтобы имени хватало места */
+    .users-table--m07 tr { grid-template-columns: minmax(0, 1fr); }
+    .users-table--m07 td:nth-child(5) { grid-column: 1; grid-row: auto; margin-top: 10px; }
 }

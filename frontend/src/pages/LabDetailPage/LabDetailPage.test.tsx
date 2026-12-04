@@ -275,7 +275,8 @@ describe('teacher archive and copy (CB-21)', () => {
         const user = userEvent.setup();
         expect(await screen.findByText('Скопировано из')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Скопировать в новый период' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Скопировать в новый период' });
+        // Окно грузится лениво вместе с календарём выбора даты: под сбором покрытия это дольше секунды
+        const dialog = await screen.findByRole('dialog', { name: 'Скопировать в новый период' }, { timeout: 10_000 });
         expect(within(dialog).getByRole('radio', { name: 'Без срока' })).toBeChecked();
         await user.click(within(dialog).getByRole('button', { name: 'Отмена' }));
         await user.click(screen.getByRole('button', { name: '«Сети 2025»' }));

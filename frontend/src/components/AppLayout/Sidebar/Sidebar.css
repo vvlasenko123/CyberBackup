@@ -84,9 +84,13 @@
     color: #4DB0FF;
 }
 
+/* Круг не сжимается рядом с длинным ФИО (UI-16) */
 .sidebar__avatar {
+    flex: 0 0 42px;
     width: 42px;
     height: 42px;
+    aspect-ratio: 1;
+    overflow: hidden;
     border-radius: 50%;
     background: #9333EA;
     display: flex;
@@ -96,9 +100,16 @@
     font-weight: 700;
 }
 
+.sidebar__avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 .sidebar__name {
     color: white;
     font-size: 14px;
+    overflow-wrap: anywhere;
 }
 
 .sidebar__role {

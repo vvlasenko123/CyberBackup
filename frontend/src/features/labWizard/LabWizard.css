@@ -23,8 +23,9 @@
 .lwz-breadcrumb a:hover { text-decoration: underline; }
 .lwz-breadcrumb [aria-current] { color: #E2E8F0; }
 
-.lwz-hero { padding: 14px 18px; }
+.lwz-hero { padding: 14px 18px; container-type: inline-size; }
 
+/* Шаги всегда в одну строку без прокрутки: на узкой панели подписи сжимаются, затем остаются только номера (UI-6) */
 .lwz-steps {
     display: flex;
     align-items: center;
@@ -32,10 +33,11 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    overflow-x: auto;
+    overflow: hidden;
 }
 
-.lwz-step { flex: 1 1 0; min-width: max-content; display: flex; align-items: center; gap: 8px; }
+.lwz-step { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.lwz-step:last-child { flex: 0 1 auto; }
 
 .lwz-step:not(:last-child)::after {
     content: '';
@@ -57,6 +59,42 @@
     color: rgba(255, 255, 255, 0.72);
     font: 600 15px var(--font-body);
     cursor: pointer;
+    min-width: 0;
+    flex-shrink: 1;
+}
+
+.lwz-step__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lwz-step__mark { flex-shrink: 0; }
+
+/* Подпись шага, скрытая на узкой панели, остаётся у кнопки для чтения с экрана */
+@container (max-width: 860px) {
+    .lwz-step:not(.lwz-step--current) .lwz-step__label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+    }
+
+    .lwz-step--current { flex: 0 0 auto; }
+}
+
+@container (max-width: 420px) {
+    .lwz-step--current .lwz-step__label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+    }
+
+    .lwz-step:not(:last-child)::after { min-width: 8px; }
 }
 
 .lwz-step__button:disabled { cursor: default; }
@@ -126,6 +164,24 @@
 
 .lwz-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; min-width: 0; }
 .lwz-label { color: #CBD5E1; font-size: 14px; font-weight: 500; }
+/* В ряду полей подпись в одну строку: поля стоят на одной высоте (UI-7) */
+.lwz-row .lwz-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.lwz-counter { align-self: flex-end; color: #8A94A6; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lwz-counter--over { color: #FCA5A5; font-weight: 600; }
+
+/* Сложность — общий CustomSelect в размерах полей мастера */
+.lwz-select .csel-trigger {
+    min-height: 44px;
+    border-color: #2A3441;
+    border-radius: 12px;
+    background: #111827;
+    font: 15px var(--font-body);
+}
+
+.lwz-date { max-width: 300px; }
+.lwz-date .lwz-input { border-color: #2A3441; }
+.lwz-date .dtf-control--invalid .lwz-input { border-color: #F87171; }
 .lwz-required { color: #FCA5A5; }
 
 .lwz-input {
@@ -143,7 +199,6 @@
 .lwz-input:focus-visible { outline: 2px solid #1D9BF0; outline-offset: 1px; border-color: transparent; }
 .lwz-input[aria-invalid='true'] { border-color: #F87171; }
 .lwz-textarea { resize: vertical; min-height: 88px; line-height: 1.5; }
-.lwz-input--date { max-width: 280px; color-scheme: dark; }
 
 .lwz-hint { color: #8A94A6; font-size: 13px; line-height: 1.45; }
 .lwz-muted { margin: 0 0 10px; color: #8A94A6; font-size: 14px; }
@@ -292,8 +347,6 @@
 
 @media (max-width: 767.98px) {
     .lwz-row, .lwz-row--2, .lwz-row--hint { grid-template-columns: minmax(0, 1fr); }
-    .lwz-step__label { display: none; }
-    .lwz-step--current .lwz-step__label { display: inline; }
     .lwz-input { font-size: 16px; }
     .lwz-footer__actions, .lwz-footer__actions .lwz-btn { width: 100%; }
     .lwz-icon-btn { width: 44px; height: 44px; }

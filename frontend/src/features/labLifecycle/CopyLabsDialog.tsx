@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import DateTimeField from '../../components/DateTimeField/DateTimeField';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import LaboratoryGroups from '../../components/LaboratoryGroups/LaboratoryGroups';
@@ -220,9 +221,9 @@ export default function CopyLabsDialog({ sources, onClose, onCopied, onOpenCopy 
                     {deadlineMode === 'date' && (
                         <div className="lc-field">
                             <label className="lc-label lc-label--sub" htmlFor={`${id}-date`}>{COPY_TEXT.date}</label>
-                            <input id={`${id}-date`} className="lc-input" type="datetime-local" value={date}
+                            <DateTimeField id={`${id}-date`} inputClassName="lc-input" value={date} defaultTime="23:59"
                                 aria-invalid={errors.date ? true : undefined} aria-describedby={describedBy('date')}
-                                onChange={event => setDate(event.target.value)} />
+                                onChange={setDate} />
                             {fieldError('date')}
                         </div>
                     )}
@@ -230,6 +231,7 @@ export default function CopyLabsDialog({ sources, onClose, onCopied, onOpenCopy 
 
                 <div className="lc-field">
                     <LaboratoryGroups groupIds={groups.ids} restricted={groups.restricted} disabled={busy}
+                        labelClassName="lc-label" invalid={Boolean(errors.groups)} describedBy={errors.groups ? `${id}-groups-error` : undefined}
                         onChange={(ids, restricted) => { setGroups({ ids, restricted }); setErrors(prev => ({ ...prev, groups: undefined })); }} />
                     {fieldError('groups')}
                 </div>

@@ -139,14 +139,24 @@ static class LegacyLaboratoryQueries
                                    COALESCE(SUM(
                                        GREATEST(
                                            COALESCE(
-                                               CASE WHEN r.status = 4 AND (NOT lw.restrict_to_groups OR EXISTS (
-                                                   SELECT 1 FROM laboratory_groups lg JOIN user_groups aug ON aug.group_id = lg.group_id
-                                                   WHERE lg.laboratory_work_id = lw.id AND aug.user_id = gs.id
-                                               )) THEN r.points ELSE NULL END,
-                                               CASE WHEN COALESCE(f.is_correct, false) AND (NOT lw.restrict_to_groups OR EXISTS (
-                                                   SELECT 1 FROM laboratory_groups lg JOIN user_groups aug ON aug.group_id = lg.group_id
-                                                   WHERE lg.laboratory_work_id = lw.id AND aug.user_id = gs.id
-                                               ))
+                                               CASE WHEN r.status = 4 AND (CASE WHEN lw.restrict_to_groups
+                                                   THEN EXISTS (
+                                                       SELECT 1 FROM laboratory_groups lg JOIN user_groups aug ON aug.group_id = lg.group_id
+                                                       WHERE lg.laboratory_work_id = lw.id AND aug.user_id = gs.id)
+                                                   -- L-22: работа «для всех групп» — только если автор ведёт группу студента
+                                                   ELSE EXISTS (
+                                                       SELECT 1 FROM user_groups aug JOIN teacher_groups tg ON tg.group_id = aug.group_id
+                                                       WHERE aug.user_id = gs.id AND tg.teacher_id = lw.created_by_teacher_id)
+                                               END) THEN r.points ELSE NULL END,
+                                               CASE WHEN COALESCE(f.is_correct, false) AND (CASE WHEN lw.restrict_to_groups
+                                                   THEN EXISTS (
+                                                       SELECT 1 FROM laboratory_groups lg JOIN user_groups aug ON aug.group_id = lg.group_id
+                                                       WHERE lg.laboratory_work_id = lw.id AND aug.user_id = gs.id)
+                                                   -- L-22: работа «для всех групп» — только если автор ведёт группу студента
+                                                   ELSE EXISTS (
+                                                       SELECT 1 FROM user_groups aug JOIN teacher_groups tg ON tg.group_id = aug.group_id
+                                                       WHERE aug.user_id = gs.id AND tg.teacher_id = lw.created_by_teacher_id)
+                                               END)
                                                     THEN lw.max_points - COALESCE(p.penalty_pts, 0)
                                                     ELSE 0 END
                                            ), 0

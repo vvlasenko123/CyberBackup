@@ -57,7 +57,7 @@ public sealed class ForumRepository : IForumRepository
 
     // Лабораторные, к которым можно привязать тему: админ — любые неудалённые, преподаватель — свои,
     // студент — опубликованные и назначенные ему (то же правило, что в списке работ студента)
-    private const string LinkableLaboratory = """
+    private const string LinkableLaboratory = $"""
         lw.delete_date_utc IS NULL
         AND (
             @IsAdmin
@@ -65,17 +65,7 @@ public sealed class ForumRepository : IForumRepository
             OR (
                 @IsStudent
                 AND lw.is_published
-                AND (NOT lw.restrict_to_groups OR EXISTS (
-                    SELECT 1 FROM laboratory_groups lg
-                    JOIN user_groups ug ON ug.group_id = lg.group_id
-                    WHERE lg.laboratory_work_id = lw.id AND ug.user_id = @UserId
-                ))
-                AND (lw.restrict_to_groups OR lw.created_by_teacher_id IN (
-                    SELECT tg.teacher_id
-                    FROM user_groups ug
-                    JOIN teacher_groups tg ON tg.group_id = ug.group_id
-                    WHERE ug.user_id = @UserId
-                ))
+                AND {LaboratoryVisibilitySql.VisibleToUser}
             )
         )
         """;

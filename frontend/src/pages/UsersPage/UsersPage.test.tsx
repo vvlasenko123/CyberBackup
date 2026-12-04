@@ -22,7 +22,12 @@ it('creates a user with selected role and validates required fields', async () =
     await user.click(screen.getByRole('button', { name: 'Создать' })); expect(body).toBeUndefined();
     const inputs = container.querySelectorAll<HTMLInputElement>('.users-modal input');
     await user.type(inputs[0], ' Анна '); await user.type(inputs[1], 'anna@example.com'); await user.type(inputs[2], 'secret');
-    await user.selectOptions(within(container.querySelector('.users-modal') as HTMLElement).getByRole('combobox'), '1');
+    const modal = container.querySelector('.users-modal') as HTMLElement;
+    // «Роль» — свой выпадающий список (UI-1), не системный select
+    expect(modal.querySelector('select')).toBeNull();
+    await user.click(within(modal).getByRole('combobox', { name: 'Роль' }));
+    await user.click(within(modal).getByRole('option', { name: 'Преподаватель' }));
+    expect(within(modal).getByRole('combobox', { name: 'Роль' })).toHaveTextContent('Преподаватель');
     await user.click(screen.getByRole('button', { name: 'Создать' }));
     await waitFor(() => expect(container.querySelector('.users-modal')).toBeNull());
     expect(body).toEqual({ fullName: 'Анна', email: 'anna@example.com', password: 'secret', role: 1 });
@@ -180,4 +185,21 @@ it('offers to reset filters when nothing matches', async () => {
     expect(await screen.findByText('Никого не нашли. Измените поиск или фильтры.')).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Сбросить фильтры' }));
     expect(await screen.findByText(student.email)).toBeInTheDocument();
+});
+
+it.each([
+    [0, 'Отчёты, оценки и вопросы студента удалятся', 'Созданные им работы'],
+    [1, 'Созданные им работы останутся без автора', 'Отчёты, оценки и вопросы студента'],
+    [2, 'Новости и события календаря, которые он создал, удалятся', 'Отчёты, оценки и вопросы студента'],
+])('explains what deleting a user with role %i removes (UI-36)', async (role, expected, absent) => {
+    server.use(http.get(`${endpoint}/get-all`, () => paged([{ ...student, role }])),
+        http.get(`${API}/public/api/v1/admin/groups`, () => HttpResponse.json([])));
+    renderPage(<UsersPage />); const user = userEvent.setup();
+    await screen.findByText(student.email);
+    await user.click(screen.getByRole('button', { name: `Действия: ${student.fullName}` }));
+    await user.click(screen.getByRole('menuitem', { name: 'Удалить' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Удалить пользователя?' });
+    expect(dialog).toHaveTextContent(expected);
+    expect(dialog).not.toHaveTextContent(absent);
+    expect(dialog).toHaveTextContent('Отменить удаление нельзя');
 });

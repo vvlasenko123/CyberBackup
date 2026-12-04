@@ -1,7 +1,8 @@
 .layout {
     display: flex;
     height: 100vh;
-    background: #0F1720;
+    height: 100dvh;
+    background: var(--page-bg);
 }
 
 .layout__content {

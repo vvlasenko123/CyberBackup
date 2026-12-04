@@ -8,6 +8,9 @@ import { renderPage } from '../../test/render';
 import { setSession } from '../../test/helpers/session';
 import type { TeacherLabListItem } from './useTeacherLabs';
 
+// Окно копирования грузится лениво вместе с календарём выбора даты: под сбором покрытия это дольше секунды
+const LAZY_DIALOG = { timeout: 10_000 };
+
 const BASE = `${API}/public/api/v1/teacher/laboratories`;
 const lab: Omit<TeacherLabListItem, 'archivedAtUtc'> & { archivedAtUtc: string | null } = {
     id: 'lab-1', title: 'Основы сетей', shortDescription: 'Практика', difficulty: 1, block: 'Сети', maxPoints: 10, hasFlag: false,
@@ -114,7 +117,7 @@ describe('teacher laboratories: archive and copy', () => {
         const bar = screen.getByRole('region', { name: 'Выбрано: 2' });
         expect(screen.getByRole('checkbox', { name: 'Выбрать все' })).toBeChecked();
         await user.click(within(bar).getByRole('button', { name: 'Скопировать выбранные' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Скопировать работы: 2' });
+        const dialog = await screen.findByRole('dialog', { name: 'Скопировать работы: 2' }, LAZY_DIALOG);
         await user.click(within(dialog).getByRole('button', { name: 'Скопировать' }));
         expect(await screen.findByRole('dialog', { name: 'Скопировано: 2. Ошибок: 0' })).toBeInTheDocument();
         expect(bulkBody).toMatchObject({ laboratoryIds: ['lab-1', 'lab-2'], shiftDays: 364 });
@@ -123,7 +126,7 @@ describe('teacher laboratories: archive and copy', () => {
 
         const card = screen.getByRole('button', { name: /Основы сетей/ }).closest('article')!;
         await user.click(within(card).getByRole('button', { name: 'Скопировать' }));
-        const single = await screen.findByRole('dialog', { name: 'Скопировать в новый период' });
+        const single = await screen.findByRole('dialog', { name: 'Скопировать в новый период' }, LAZY_DIALOG);
         await user.click(within(single).getByRole('button', { name: 'Скопировать' }));
         await user.click(await screen.findByRole('button', { name: 'Открыть копию' }));
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/copy-1');

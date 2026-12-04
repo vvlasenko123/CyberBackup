@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import CustomSelect from '../../components/CustomSelect/CustomSelect';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { Dialog } from '../../components/Dialog/Dialog';
 import { useApiResource } from '../../hooks/useApiResource';
@@ -218,9 +219,8 @@ const TeacherGradebook: React.FC = () => {
     };
 
     const groupPicker = groupList.length > TABS_LIMIT ? (
-        <select className="stmt-filter-select" aria-label={STATEMENT_TEXT.groupLabel} value={group} onChange={e => setParam('group', e.target.value)}>
-            {groupList.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
-        </select>
+        <CustomSelect className="stmt-group-select" aria-label={STATEMENT_TEXT.groupLabel} value={group}
+            onChange={value => setParam('group', value)} options={groupList.map(g => ({ value: g.name, label: g.name }))} />
     ) : groupList.length > 0 ? (
         <div className="stmt-group-tabs" role="group" aria-label={STATEMENT_TEXT.groupLabel}>
             {groupList.map(g => (

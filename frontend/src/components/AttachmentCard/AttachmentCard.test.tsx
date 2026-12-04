@@ -23,7 +23,7 @@ it('shows the type, name and size and previews a PDF through the attachment rout
     expect(screen.getByText('2,1 МБ')).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Предпросмотр' }));
     const dialog = await screen.findByRole('dialog', { name: 'Методичка.pdf' });
-    expect(await within(dialog).findByTitle('Предпросмотр: Методичка.pdf')).toHaveAttribute('src', 'blob:att');
+    expect(await within(dialog).findByTitle('Предпросмотр: Методичка.pdf')).toHaveAttribute('src', 'blob:att#toolbar=0&navpanes=0');
 });
 
 it('downloads under the original name and reports a refused download', async () => {

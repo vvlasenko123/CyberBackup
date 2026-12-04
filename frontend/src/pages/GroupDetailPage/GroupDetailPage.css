@@ -393,9 +393,15 @@
 
 .gdp-btn--primary { border-color: #1D7FE0; background: #1D7FE0; color: #fff; }
 
-.gdp-works-wrap { overflow-x: auto; }
+/* Ширина таблицы считается от блока, а не от содержимого: без горизонтальной полосы прокрутки (UI-33) */
+.gdp-works-wrap { container: gdp-works / inline-size; min-width: 0; }
 
 .gdp-works-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+
+.gdp-work__cell--title { overflow-wrap: anywhere; }
+.gdp-work__cell--progress { width: 34%; }
+.gdp-work__cell--state { width: 1%; }
+.gdp-work__cell-label { display: none; }
 
 .gdp-works-table th {
     padding: 10px 12px;
@@ -415,7 +421,7 @@
 .gdp-works { display: grid; gap: 14px; padding: 8px 0; }
 .gdp-work { display: grid; grid-template-columns: 2fr 1fr 2fr 1fr; gap: 16px; align-items: center; }
 
-.gdp-progress { display: flex; align-items: center; gap: 10px; min-width: 180px; }
+.gdp-progress { display: flex; align-items: center; gap: 10px; min-width: 120px; }
 
 .gdp-progress__bar {
     -webkit-appearance: none;
@@ -448,6 +454,31 @@
 .gdp-chip--muted { background: #232D3A; color: #CBD5E1; }
 .gdp-chip--warning { background: rgba(245, 158, 11, 0.16); color: #FCD34D; }
 .gdp-chip--danger { background: rgba(239, 68, 68, 0.14); color: #FCA5A5; }
+
+/* Узкий блок (окно ~800 px с меню): строки работ — карточки, название и состояние сверху, срок и прогресс под ними */
+@container gdp-works (max-width: 680px) {
+    .gdp-works-table, .gdp-works-table tbody { display: block; }
+    .gdp-works-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .gdp-works-table tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px 12px;
+        padding: 12px 0;
+        border-bottom: 1px solid #222B37;
+    }
+    .gdp-works-table td { display: block; width: auto; padding: 0; border: 0; min-width: 0; }
+    .gdp-work__cell--title { grid-column: 1; grid-row: 1; }
+    .gdp-work__cell--state { grid-column: 2; grid-row: 1; justify-self: end; }
+    .gdp-work__cell--date { grid-column: 1; grid-row: 2; }
+    .gdp-work__cell--progress { grid-column: 2; grid-row: 2; width: 160px; }
+    .gdp-work__cell-label { display: inline; color: #8A94A6; }
+}
+
+@container gdp-works (max-width: 420px) {
+    .gdp-work__cell--date, .gdp-work__cell--progress { grid-column: 1 / -1; width: auto; }
+    .gdp-work__cell--progress { grid-row: 3; }
+}
 
 @media (max-width: 767.98px) {
     .gdp-hero__title { font-size: 24px; }

@@ -45,11 +45,12 @@ it('shows the group header, links import and assignment to this group and lists 
     renderPage(<GroupDetailPage />, '/groups/:groupId', '/groups/g1');
     const user = userEvent.setup();
     const hero = await screen.findByRole('region', { name: 'РИ-101' });
-    expect(await within(hero).findByText('1 студент · 0 преподавателей · 2 работы назначено')).toBeInTheDocument();
+    // Черновик ещё не назначен студентам: в шапке и на вкладке считаются только опубликованные работы
+    expect(await within(hero).findByText('1 студент · 0 преподавателей · 1 работа назначена')).toBeInTheDocument();
     expect(within(hero).getByRole('link', { name: 'Импортировать в эту группу' })).toHaveAttribute('href', '/users/import?group=g1');
     expect(within(hero).getByRole('link', { name: 'Назначить работу' })).toHaveAttribute('href', '/labs/create?group=g1');
 
-    const tab = screen.getByRole('tab', { name: /Назначенные работы\s*2/ });
+    const tab = screen.getByRole('tab', { name: /Назначенные работы\s*1/ });
     await user.click(tab);
     expect(tab).toHaveAttribute('aria-selected', 'true');
     const panel = screen.getByRole('tabpanel');
@@ -57,6 +58,8 @@ it('shows the group header, links import and assignment to this group and lists 
     expect(within(panel).getByRole('progressbar', { name: 'SQL Workshop: сдали 23 из 25' })).toBeInTheDocument();
     expect(within(panel).getByText('Срок прошёл')).toBeInTheDocument();
     expect(within(panel).getByText('Черновик')).toBeInTheDocument();
+    // В узкой карточке у срока своя подпись: заголовков колонок там нет (UI-33)
+    expect(within(panel).getAllByText('Срок:', { exact: false })[0]).toHaveClass('gdp-work__cell-label');
 
     // Стрелки переключают вкладки
     await user.keyboard('{ArrowRight}');

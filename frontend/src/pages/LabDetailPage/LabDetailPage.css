@@ -209,10 +209,14 @@
     flex-shrink: 0;
 }
 
+/* Адрес стенда — одной строкой с многоточием, полный адрес в подсказке (UI-11: не рвётся посреди порта) */
 .lab-detail-task-link {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: #60A5FA;
     font-style: italic;
-    word-break: break-all;
     text-decoration: none;
 }
 
@@ -1222,3 +1226,31 @@ a.lab-d-copy__value { color: var(--link); text-decoration: none; }
 
 .lab-d-copy__label { flex: none; color: var(--text-secondary, #9aa4b2); font-size: 13px; margin-right: 6px; }
 .lab-d-card__title + .lab-d-copy__label, .lab-d-copy + .lab-d-copy__label { display: block; margin: 10px 0 4px; }
+
+/* UI-14, UI-18: длинный текст без пробелов не выходит за блок; на ширине < 1000 px колонки встают одна под другой,
+   чтобы «Задание» и «Подсказки» не сжимались до столбика в одно слово */
+.lab-detail-main,
+.lab-detail-sidebar,
+.lab-detail-card,
+.lab-detail-sidebar-card {
+    min-width: 0;
+}
+
+.lab-detail-main p,
+.lab-detail-main li,
+.lab-detail-main pre,
+.lab-detail-main div {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 1000px) {
+    .lab-detail-content {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .lab-detail-sidebar,
+    .lab-d .lab-detail-sidebar {
+        width: 100%;
+    }
+}

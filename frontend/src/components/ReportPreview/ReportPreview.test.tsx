@@ -27,11 +27,14 @@ it('fetches a PDF with authorization only on demand and releases it on close', a
     expect(requests).toBe(0);
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Предпросмотр' }));
-    expect(await screen.findByTitle('Предпросмотр: Отчёт.PDF')).toHaveAttribute('src', 'blob:preview');
+    expect(await screen.findByTitle('Предпросмотр: Отчёт.PDF')).toHaveAttribute('src', 'blob:preview#toolbar=0&navpanes=0');
     expect(authorization).toBe('Bearer preview-token');
     expect(create.mock.calls[0][0]).toHaveProperty('type', 'application/pdf');
     expect(screen.getByText('Если документ отображается некорректно, скачайте оригинал.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Открыть в новой вкладке' })).toHaveAttribute('rel', 'noopener noreferrer');
+    // Панель браузерного просмотрщика с blob-именем скрыта только во фрейме; отдельная вкладка открывает чистый адрес (UI-19)
+    expect(screen.getByRole('link', { name: 'Открыть в новой вкладке' })).toHaveAttribute('href', 'blob:preview');
+    expect(screen.getByRole('heading', { name: 'Отчёт.PDF' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Закрыть' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(revoke).toHaveBeenCalledWith('blob:preview');
@@ -64,7 +67,7 @@ it('retries a failed read inside the viewer and offers the original for download
     await user.click(screen.getByRole('button', { name: 'Скачать оригинал' }));
     expect(download).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByTitle('Предпросмотр: report.pdf')).toHaveAttribute('src', 'blob:retry');
+    expect(await screen.findByTitle('Предпросмотр: report.pdf')).toHaveAttribute('src', 'blob:retry#toolbar=0&navpanes=0');
     expect(requests).toBe(2);
 });
 
@@ -84,7 +87,7 @@ it('ignores a slow previous version after switching to another one', async () =>
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => { });
     const { rerender } = render(<ReportViewer url="/v1" filename="a.pdf" layout="inline" />);
     rerender(<ReportViewer url="/v2" filename="b.pdf" layout="inline" />);
-    expect(await screen.findByTitle('Предпросмотр: b.pdf')).toHaveAttribute('src', 'blob:v2');
+    expect(await screen.findByTitle('Предпросмотр: b.pdf')).toHaveAttribute('src', 'blob:v2#toolbar=0&navpanes=0');
     await new Promise(resolve => setTimeout(resolve, 250));
     expect(screen.queryByTitle('Предпросмотр: a.pdf')).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledOnce();

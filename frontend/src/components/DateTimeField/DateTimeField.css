@@ -1,0 +1,255 @@
+/* Поле даты и времени с всплывающим календарём (react-day-picker), тёмная тема */
+.dtf {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    font-family: var(--font-body);
+}
+
+.dtf-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+/* Поле берёт оформление формы (inputClassName); справа оставляем место под кнопки */
+.dtf-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 9px 42px 9px 12px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #0F1720;
+    color: #F1F5F9;
+    font: 14px var(--font-body);
+    font-variant-numeric: tabular-nums;
+}
+
+.dtf-input::placeholder {
+    color: #64748B;
+}
+
+.dtf-input:focus-visible {
+    outline: 2px solid #1D9BF0;
+    outline-offset: 1px;
+}
+
+.dtf-control--invalid .dtf-input {
+    border-color: #F87171;
+}
+
+.dtf-control .dtf-input {
+    padding-right: 42px;
+}
+
+.dtf-control--clearable .dtf-input {
+    padding-right: 76px;
+}
+
+.dtf-control > .dtf-icon-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.dtf-control > .dtf-icon-btn:last-child {
+    right: 4px;
+}
+
+.dtf-control > .dtf-icon-btn:nth-last-child(2) {
+    right: 38px;
+}
+
+.dtf-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #8A94A6;
+    cursor: pointer;
+}
+
+.dtf-icon-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.08);
+    color: #E2E8F0;
+}
+
+.dtf-icon-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.dtf-icon-btn:focus-visible,
+.dtf-done:focus-visible,
+.dtf-time__input:focus-visible {
+    outline: 2px solid #1D9BF0;
+    outline-offset: 1px;
+}
+
+.dtf-popover {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 220;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: 280px;
+    max-width: min(340px, calc(100vw - 24px));
+    overflow-y: auto;
+    padding: 10px 12px 12px;
+    border: 1px solid #2D3748;
+    border-radius: 12px;
+    background: #1A2232;
+    color: #E2E8F0;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+}
+
+.dtf-popover--up {
+    top: auto;
+    bottom: calc(100% + 4px);
+}
+
+.dtf-popover .rdp-root {
+    --rdp-accent-color: #1D9BF0;
+    --rdp-accent-background-color: rgba(29, 155, 240, 0.18);
+    --rdp-day-height: 38px;
+    --rdp-day-width: 38px;
+    --rdp-day_button-height: 36px;
+    --rdp-day_button-width: 36px;
+    --rdp-day_button-border-radius: 8px;
+    --rdp-selected-border: 2px solid #1D9BF0;
+    --rdp-today-color: #60A5FA;
+    --rdp-outside-opacity: 0.4;
+    --rdp-nav-height: 36px;
+    --rdp-nav_button-height: 32px;
+    --rdp-nav_button-width: 32px;
+    font-size: 14px;
+}
+
+.dtf-popover .rdp-month_caption {
+    text-transform: capitalize;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.dtf-popover .rdp-weekday {
+    color: #8A94A6;
+    font-size: 12px;
+    text-transform: uppercase;
+    opacity: 1;
+}
+
+.dtf-popover .rdp-chevron {
+    fill: #CBD5E1;
+}
+
+.dtf-popover .rdp-day_button:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.dtf-popover .rdp-selected .rdp-day_button {
+    background: #1D7FE0;
+    color: #fff;
+    font-weight: 600;
+}
+
+.dtf-popover .rdp-day_button:focus-visible,
+.dtf-popover .rdp-button_previous:focus-visible,
+.dtf-popover .rdp-button_next:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+}
+
+.dtf-footer {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #2D3748;
+}
+
+.dtf-time {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #8A94A6;
+    font-size: 12px;
+}
+
+.dtf-time__input {
+    box-sizing: border-box;
+    width: 88px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #0F1720;
+    color: #F1F5F9;
+    font: 15px var(--font-body);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+}
+
+.dtf-done {
+    min-height: 36px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 8px;
+    background: #1D7FE0;
+    color: #fff;
+    font: 600 14px var(--font-body);
+    cursor: pointer;
+}
+
+.dtf-done:hover {
+    background: #1769BA;
+}
+
+.dtf--disabled .dtf-input {
+    opacity: 0.55;
+}
+
+/* Телефон и сенсор: цели нажатия не меньше 44 px, текст 16 px (без увеличения страницы в iOS) */
+@media (max-width: 767px), (pointer: coarse) {
+    .dtf-input,
+    .dtf-time__input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .dtf-icon-btn {
+        width: 40px;
+        height: 40px;
+    }
+
+    .dtf-control .dtf-input {
+        padding-right: 48px;
+    }
+
+    .dtf-control--clearable .dtf-input {
+        padding-right: 88px;
+    }
+
+    .dtf-control > .dtf-icon-btn:nth-last-child(2) {
+        right: 44px;
+    }
+
+    .dtf-done {
+        min-height: 44px;
+    }
+
+    .dtf-popover .rdp-root {
+        --rdp-day-height: 42px;
+        --rdp-day-width: 42px;
+        --rdp-day_button-height: 40px;
+        --rdp-day_button-width: 40px;
+    }
+}

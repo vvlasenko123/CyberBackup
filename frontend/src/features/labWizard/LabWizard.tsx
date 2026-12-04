@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import BlockAutocomplete from '../../components/BlockAutocomplete/BlockAutocomplete';
+import CustomSelect from '../../components/CustomSelect/CustomSelect';
+import DateTimeField from '../../components/DateTimeField/DateTimeField';
 import LaboratoryGroups from '../../components/LaboratoryGroups/LaboratoryGroups';
 import LaboratoryFlagSettings from '../../components/LaboratoryFlagSettings/LaboratoryFlagSettings';
 import { FLAG_MODE } from '../../components/LaboratoryFlagSettings/flagSettings';
@@ -10,7 +12,7 @@ import { describeDeadline, plural } from '../labs/labStatus';
 import StudentLabDesktop from '../../pages/LabDetailPage/StudentLabDesktop';
 import type { MobileHint, MobileLab } from '../../pages/LabDetailPage/StudentLabMobile';
 import {
-    clearDraft, draftKey, firstInvalidStep, loadDraft, newHint, saveDraft, STEP_TITLES, STEPS, stepErrors,
+    clearDraft, draftKey, firstInvalidStep, loadDraft, newHint, saveDraft, SHORT_DESCRIPTION_MAX_LENGTH, STEP_TITLES, STEPS, stepErrors,
     type Difficulty, type Draft, type FieldErrors, type HintDraft, type LabForm, type Step, type WizardState,
 } from './labWizardModel';
 import '../../components/HeroPanel/HeroPanel.css';
@@ -40,11 +42,14 @@ const TEXT = {
     titlePlaceholder: 'CSRF и подделка запросов',
     shortDescription: 'Краткое описание',
     shortPlaceholder: 'Одна строка для списка работ',
+    shortCounter: (length: number) => `${length}/${SHORT_DESCRIPTION_MAX_LENGTH}`,
+    shortCounterLabel: (length: number) => `Символов: ${length} из ${SHORT_DESCRIPTION_MAX_LENGTH}`,
     block: 'Блок',
     blockPlaceholder: 'Веб-безопасность',
     difficulty: 'Сложность',
     difficulties: { 1: 'Лёгкая', 2: 'Средняя', 3: 'Сложная' } as Record<Difficulty, string>,
-    maxPoints: 'Максимум баллов',
+    // Коротко, чтобы подпись не переносилась и поле стояло в ряд с соседними (UI-7)
+    maxPoints: 'Баллы',
     description: 'Задание',
     descriptionPlaceholder: 'Что студент должен сделать и что сдать в отчёте',
     narrative: 'Легенда',
@@ -113,7 +118,7 @@ function Field({ id, label, required, error, hint, children }: {
     id: string; label: string; required?: boolean; error?: string; hint?: string; children: React.ReactNode;
 }) {
     return <div className="lwz-field">
-        <label className="lwz-label" htmlFor={id}>{label}{required && <span className="lwz-required" aria-hidden="true"> *</span>}</label>
+        <label className="lwz-label" htmlFor={id} id={`${id}-label`}>{label}{required && <span className="lwz-required" aria-hidden="true"> *</span>}</label>
         {children}
         {hint && !error && <span className="lwz-hint" id={`${id}-hint`}>{hint}</span>}
         {error && <span className="lwz-error" id={`${id}-error`}>{error}</span>}
@@ -287,8 +292,15 @@ export default function LabWizard({
                                     placeholder={TEXT.titlePlaceholder} onChange={event => setForm('title', event.target.value)} />
                             </Field>
                             <Field id="lwz-shortDescription" label={TEXT.shortDescription} error={shownErrors.shortDescription}>
+                                {/* maxLength не даёт набрать больше, но старый длинный текст не обрезает: его сокращают сами */}
                                 <input className="lwz-input" {...fieldProps('shortDescription')} value={form.shortDescription}
+                                    maxLength={SHORT_DESCRIPTION_MAX_LENGTH}
+                                    aria-describedby={[describe('lwz-shortDescription', shownErrors.shortDescription), 'lwz-shortDescription-counter'].filter(Boolean).join(' ')}
                                     placeholder={TEXT.shortPlaceholder} onChange={event => setForm('shortDescription', event.target.value)} />
+                                <span id="lwz-shortDescription-counter" aria-label={TEXT.shortCounterLabel(form.shortDescription.length)}
+                                    className={`lwz-counter${form.shortDescription.length > SHORT_DESCRIPTION_MAX_LENGTH ? ' lwz-counter--over' : ''}`}>
+                                    {TEXT.shortCounter(form.shortDescription.length)}
+                                </span>
                             </Field>
                             <div className="lwz-row">
                                 <Field id="lwz-block" label={TEXT.block} required error={shownErrors.block}>
@@ -297,10 +309,10 @@ export default function LabWizard({
                                         placeholder={TEXT.blockPlaceholder} inputClassName="lwz-input" />
                                 </Field>
                                 <Field id="lwz-difficulty" label={TEXT.difficulty}>
-                                    <select className="lwz-input" id="lwz-difficulty" value={form.difficulty}
-                                        onChange={event => setForm('difficulty', Number(event.target.value) as Difficulty)}>
-                                        {([1, 2, 3] as Difficulty[]).map(level => <option key={level} value={level}>{TEXT.difficulties[level]}</option>)}
-                                    </select>
+                                    <CustomSelect className="lwz-select" id="lwz-difficulty" aria-labelledby="lwz-difficulty-label"
+                                        value={String(form.difficulty)}
+                                        onChange={value => setForm('difficulty', Number(value) as Difficulty)}
+                                        options={([1, 2, 3] as Difficulty[]).map(level => ({ value: String(level), label: TEXT.difficulties[level] }))} />
                                 </Field>
                                 <Field id="lwz-maxPoints" label={TEXT.maxPoints} required error={shownErrors.maxPoints}>
                                     <input className="lwz-input" {...fieldProps('maxPoints')} inputMode="numeric" value={form.maxPoints}
@@ -378,20 +390,26 @@ export default function LabWizard({
                         {step === 'flag' && (
                             <LaboratoryFlagSettings value={flag} onChange={value => update(previous => ({ ...previous, flag: value }))}
                                 hasExpectedFlag={hasExpectedFlag} savedPersonalLabId={savedPersonalLabId} showErrors={errorCount > 0}
-                                classNames={{ section: 'lwz-flag', title: 'lwz-subtitle', label: 'lwz-label', input: 'lwz-input' }} />
+                                                                // Заголовок шага «Флаг» уже есть — подпись раздела остаётся только для чтения с экрана (UI-10)
+                                classNames={{ section: 'lwz-flag', title: 'lwz-sr-only', label: 'lwz-label', input: 'lwz-input' }} />
                         )}
 
                         {step === 'groups' && <>
                             <p className="lwz-hint">{TEXT.groupsNote}</p>
-                            <LaboratoryGroups groupIds={form.groupIds} restricted={form.restrictToGroups} disabled={saving}
-                                onChange={(groupIds, restrictToGroups) => {
-                                    update(previous => ({ ...previous, form: { ...previous.form, groupIds, restrictToGroups } }));
-                                    clearError('groups');
-                                }} />
-                            {shownErrors.groups && <p className="lwz-error" role="alert">{shownErrors.groups}</p>}
+                            <div className="lwz-field">
+                                <LaboratoryGroups groupIds={form.groupIds} restricted={form.restrictToGroups} disabled={saving}
+                                    labelClassName="lwz-label" invalid={Boolean(shownErrors.groups)}
+                                    describedBy={shownErrors.groups ? 'lwz-groups-error' : undefined}
+                                    onChange={(groupIds, restrictToGroups) => {
+                                        update(previous => ({ ...previous, form: { ...previous.form, groupIds, restrictToGroups } }));
+                                        clearError('groups');
+                                    }} />
+                                {shownErrors.groups && <p className="lwz-error" id="lwz-groups-error" role="alert">{shownErrors.groups}</p>}
+                            </div>
                             <Field id="lwz-deadline" label={TEXT.deadline} error={shownErrors.deadline} hint={TEXT.deadlineHint}>
-                                <input className="lwz-input lwz-input--date" type="datetime-local" {...fieldProps('deadline', TEXT.deadlineHint)}
-                                    value={form.deadline} onChange={event => setForm('deadline', event.target.value)} />
+                                <DateTimeField className="lwz-date" inputClassName="lwz-input" clearable defaultTime="23:59"
+                                    {...fieldProps('deadline', TEXT.deadlineHint)}
+                                    value={form.deadline} onChange={value => setForm('deadline', value)} />
                             </Field>
                             <fieldset className="lwz-publish">
                                 <legend className="lwz-subtitle">{TEXT.publication}</legend>

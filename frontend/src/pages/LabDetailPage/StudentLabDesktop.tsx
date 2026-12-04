@@ -190,7 +190,7 @@ export default function StudentLabDesktop({ lab, hints, flagLock, openingHintId,
                             {lab.environmentUrl && (
                                 <div className="lab-d-copy">
                                     <span className="lab-d-copy__label">{LAB_MOBILE_TEXT.standUrl}:</span>
-                                    <a className="lab-d-copy__value" href={lab.environmentUrl} target="_blank" rel="noopener noreferrer">{lab.environmentUrl}</a>
+                                    <a className="lab-d-copy__value" href={lab.environmentUrl} title={lab.environmentUrl} target="_blank" rel="noopener noreferrer">{lab.environmentUrl}</a>
                                     <CopyButton value={lab.environmentUrl} label={LAB_MOBILE_TEXT.standUrl.toLowerCase()} />
                                 </div>
                             )}

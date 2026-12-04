@@ -65,6 +65,20 @@
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    /* Высоту задаёт компонент по свободному месту в окне; список сжимается, подвал с кнопкой — нет */
+    max-height: min(440px, calc(100vh - 24px));
+}
+
+/* Снизу мало места — панель открывается над полем */
+.mup-panel--up {
+    top: auto;
+    bottom: calc(100% + 6px);
+}
+
+.mup-panel-search,
+.mup-selectall,
+.mup-footer {
+    flex-shrink: 0;
 }
 
 .mup-panel-search {
@@ -110,6 +124,8 @@
 .mup-selectall:hover { background: rgba(255, 255, 255, 0.03); }
 
 .mup-list {
+    flex: 1 1 auto;
+    min-height: 0;
     max-height: 264px;
     overflow-y: auto;
     padding: 4px;
@@ -132,10 +148,29 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    width: 100%;
     padding: 8px 10px;
+    border: 0;
     border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
     cursor: pointer;
     transition: background 0.12s;
+}
+
+.mup-trigger:focus-visible,
+.mup-selectall:focus-visible,
+.mup-item:focus-visible,
+.mup-add-btn:focus-visible {
+    outline: 2px solid var(--mup-accent);
+    outline-offset: -2px;
+}
+
+.mup-name,
+.mup-email {
+    display: block;
 }
 
 .mup-item:hover { background: #111827; }
@@ -224,4 +259,9 @@
     background: #1F2937;
     color: #4B5563;
     cursor: not-allowed;
+}
+
+@media (max-width: 767.98px), (pointer: coarse) {
+    .mup-trigger, .mup-item, .mup-add-btn { min-height: 44px; }
+    .mup-filter { font-size: 16px; }
 }

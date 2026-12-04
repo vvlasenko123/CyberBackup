@@ -337,10 +337,12 @@ public sealed class GroupRepository : IGroupRepository
     public async Task<IReadOnlyCollection<GroupLaboratoryDto>?> GetGroupLaboratoriesAsync(Guid groupId, int limit,
         CancellationToken cancellationToken)
     {
-        // Работы: явно назначенные группе (laboratory_groups) и открытые всем опубликованные; архивные и удалённые
-        // не показываются. Сдача считается одним проходом по отчётам каждой работы (ix_laboratory_reports_work_status)
+        // Работы группы по тому же правилу, что видят её студенты (LaboratoryVisibilitySql.VisibleToGroup): назначенные
+        // группе (черновики — с отметкой, в счётчик «назначено» их не берёт клиент) и опубликованные открытые всем
+        // у преподавателя этой группы; архивные и удалённые не показываются.
+        // Сдача считается одним проходом по отчётам каждой работы (ix_laboratory_reports_work_status)
         // с отбором студентов группы по ux_user_groups_user_id_group_id
-        const string sql = """
+        const string sql = $"""
             SELECT EXISTS (SELECT 1 FROM groups WHERE id = @GroupId);
             SELECT
                 lw.id AS "LaboratoryId",
@@ -364,8 +366,8 @@ public sealed class GroupRepository : IGroupRepository
                 WHERE r.laboratory_work_id = lw.id
             ) progress ON true
             WHERE lw.delete_date_utc IS NULL AND lw.archived_at_utc IS NULL
-              AND (EXISTS (SELECT 1 FROM laboratory_groups lg WHERE lg.laboratory_work_id = lw.id AND lg.group_id = @GroupId)
-                   OR (NOT lw.restrict_to_groups AND lw.is_published))
+              AND (lw.restrict_to_groups OR lw.is_published)
+              AND {LaboratoryVisibilitySql.VisibleToGroup}
             ORDER BY lw.deadline_at_utc NULLS LAST, lw.title, lw.id
             LIMIT @Limit;
             """;

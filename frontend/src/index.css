@@ -28,11 +28,48 @@
   --mobile-action-height: 76px;
 }
 
+html,
+body {
+  /* Фон страницы совпадает с фоном раскладки: под приложением не остаётся полосы другого цвета (UI-17) */
+  background: var(--page-bg);
+}
+
 body {
   margin: 0;
   font-family: var(--font-body);
-  background: #1E1F25;
   color: #E5E7EB;
+  min-height: 100dvh;
+}
+
+/* Полосы прокрутки в цвет тёмной темы вместо системных белых (UI-15) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2A3441 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #2A3441;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #3A4656;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 h1, h2 {

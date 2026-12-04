@@ -27,16 +27,28 @@ interface Props {
 export function NotificationBell({ notifications, unreadCount, onMarkAllRead, loading = false }: Props) {
     const [open, setOpen] = useState(false);
     const wrapRef = useRef<HTMLDivElement>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
 
-    // Закрываем панель по клику снаружи
+    // Закрываем панель по клику снаружи и по Escape; после Escape фокус возвращается на колокольчик (UI-20)
     useEffect(() => {
         function handleClick(e: MouseEvent) {
             if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
                 setOpen(false);
             }
         }
-        if (open) document.addEventListener('mousedown', handleClick);
-        return () => document.removeEventListener('mousedown', handleClick);
+        function handleKey(e: KeyboardEvent) {
+            if (e.key !== 'Escape') return;
+            setOpen(false);
+            buttonRef.current?.focus();
+        }
+        if (open) {
+            document.addEventListener('mousedown', handleClick);
+            document.addEventListener('keydown', handleKey);
+        }
+        return () => {
+            document.removeEventListener('mousedown', handleClick);
+            document.removeEventListener('keydown', handleKey);
+        };
     }, [open]);
 
     function handleToggle() {
@@ -46,7 +58,14 @@ export function NotificationBell({ notifications, unreadCount, onMarkAllRead, lo
 
     return (
         <div className="notif-bell" ref={wrapRef}>
-            <button className="header__icon" onClick={handleToggle} title="Уведомления">
+            <button
+                ref={buttonRef}
+                className="header__icon"
+                onClick={handleToggle}
+                title="Уведомления"
+                aria-label={unreadCount > 0 ? `Уведомления, непрочитанных: ${unreadCount}` : 'Уведомления'}
+                aria-expanded={open}
+            >
                 <Icon name="bell" size={18} />
                 {unreadCount > 0 && (
                     <span className="notif-bell__badge">
