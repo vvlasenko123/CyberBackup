@@ -1,0 +1,83 @@
+/* Карточка работы в вопросе (макет m15): тёмная карточка, без сетки — это не главный блок экрана */
+.qlab {
+    margin: 0 0 16px;
+    padding: 16px 18px;
+    border: 1px solid #2A3441;
+    border-radius: 16px;
+    background: #1A222C;
+}
+
+.qlab__kicker {
+    margin: 0 0 8px;
+    font-family: var(--font-heading);
+    font-size: 16px;
+    font-weight: 600;
+    color: #F1F5F9;
+}
+
+.qlab__name {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: #E2E8F0;
+    overflow-wrap: anywhere;
+}
+
+.qlab__meta {
+    margin: 4px 0 0;
+    font-size: 14px;
+    color: #8A94A6;
+}
+
+.qlab__meta--passed { color: #FCA5A5; }
+
+.qlab__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.qlab__chip {
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.qlab__chip--ok { background: rgba(34, 197, 94, 0.14); color: #86EFAC; }
+.qlab__chip--info { background: rgba(29, 155, 240, 0.16); color: #93C5FD; }
+.qlab__chip--muted { background: #232D3A; color: #A3AEC2; }
+
+.qlab__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.qlab__btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid #2A3441;
+    border-radius: 10px;
+    color: #E2E8F0;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.qlab__btn:hover { background: #232D3A; }
+
+.qlab__btn:focus-visible {
+    outline: 2px solid #1D9BF0;
+    outline-offset: 2px;
+}
+
+@media (max-width: 767.98px) {
+    .qlab__btn { min-height: 44px; flex: 1 1 auto; justify-content: center; }
+}

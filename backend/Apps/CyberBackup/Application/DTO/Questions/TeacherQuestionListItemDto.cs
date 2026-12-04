@@ -10,6 +10,7 @@ public sealed record TeacherQuestionListItemDto
     public Guid Id { get; init; }
     public string StudentFullName { get; init; } = string.Empty;
     public string? GroupName { get; init; }
+    public Guid? LaboratoryId { get; init; }
     public string? LaboratoryTitle { get; init; }
     public string Description { get; init; } = string.Empty;
     public QuestionStatus Status { get; init; }

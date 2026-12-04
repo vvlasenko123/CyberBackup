@@ -10,6 +10,11 @@ public static partial class ContactNormalizer
 {
     private const int MaxInputLength = 200;
 
+    /// <summary>
+    /// Максимальная длина текста «О себе» после обрезки пробелов (по макету, стр. 137 и 140)
+    /// </summary>
+    public const int AboutMaxLength = 300;
+
     [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_]{4,31}$")]
     private static partial Regex TelegramPattern();
 
@@ -91,6 +96,40 @@ public static partial class ContactNormalizer
         if (!VkPattern().IsMatch(input))
         {
             throw VkError();
+        }
+
+        return input;
+    }
+
+    /// <summary>
+    /// «О себе»: пробелы по краям обрезаются, переводы строк приводятся к \n,
+    /// не больше <see cref="AboutMaxLength"/> символов. Управляющие символы, кроме перевода строки
+    /// и табуляции, запрещены. Пустая строка очищает значение
+    /// </summary>
+    public static string? NormalizeAbout(string? value)
+    {
+        var input = value?.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+
+        if (string.IsNullOrEmpty(input))
+        {
+            return null;
+        }
+
+        if (input.Length > AboutMaxLength)
+        {
+            throw new ProfileException(
+                ProfileException.AboutTooLong,
+                $"О себе: не больше {AboutMaxLength} символов");
+        }
+
+        foreach (var c in input)
+        {
+            if (char.IsControl(c) && c is not ('\n' or '\t'))
+            {
+                throw new ProfileException(
+                    ProfileException.AboutInvalid,
+                    "О себе: текст содержит недопустимые символы");
+            }
         }
 
         return input;

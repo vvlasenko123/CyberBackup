@@ -97,15 +97,35 @@ public interface ILaboratoryService
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Удалить лабораторную работу
+    /// Секрет персонального флага работы для настройки стенда — только автору и администратору (CB-18)
     /// </summary>
-    Task DeleteLaboratoryAsync(Guid laboratoryId, CancellationToken cancellationToken);
+    Task<LaboratoryFlagSecretResponse> GetFlagSecretAsync(Guid laboratoryId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Перевыпустить секрет персонального флага: все студенты получат новые флаги (CB-18)
+    /// </summary>
+    Task<LaboratoryFlagSecretResponse> RegenerateFlagSecretAsync(Guid laboratoryId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Попытки сдать чужой персональный флаг по работе (CB-18)
+    /// </summary>
+    Task<PagedResultDto<ForeignFlagAttemptDto>> GetForeignFlagAttemptsAsync(
+        Guid laboratoryId,
+        GetForeignFlagAttemptsRequest request,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Получить список отчетов студентов для преподавателя
     /// </summary>
     Task<PagedResultDto<TeacherReportListItemDto>> GetTeacherReportsAsync(
         GetTeacherReportListRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Сводка очереди проверки: ждут решения, нужны правки, приняты, всего
+    /// </summary>
+    Task<TeacherReportSummaryDto> GetTeacherReportSummaryAsync(
+        GetTeacherReportSummaryRequest request,
         CancellationToken cancellationToken);
 
     /// <summary>
@@ -147,6 +167,13 @@ public interface ILaboratoryService
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Матрица ведомости «студент × работа»
+    /// </summary>
+    Task<TeacherGradebookMatrixResponse> GetTeacherGradebookMatrixAsync(
+        GetTeacherGradebookMatrixRequest request,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Обновить запись ведомости студента
     /// </summary>
     Task<TeacherGradebookItemDto> UpdateGradebookAsync(
@@ -155,12 +182,14 @@ public interface ILaboratoryService
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Экспортировать ведомость в Excel
-    /// </summary>
-    Task<byte[]> ExportGradebookAsync(CancellationToken cancellationToken);
-
-    /// <summary>
     /// Получить список уникальных блоков лабораторных работ текущего преподавателя
     /// </summary>
     Task<IReadOnlyCollection<string>> GetDistinctBlocksAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Сроки сдачи работ, доступных текущему пользователю, в окне [from; to) — для календаря (С11).
+    /// Без границ — от двух месяцев назад до полугода вперёд; окно не длиннее 400 дней
+    /// </summary>
+    Task<IReadOnlyCollection<LaboratoryDeadlineDto>> GetDeadlinesAsync(DateTimeOffset? from, DateTimeOffset? to,
+        CancellationToken cancellationToken);
 }

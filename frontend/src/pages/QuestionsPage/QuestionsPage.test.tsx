@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { it, expect } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -15,7 +15,36 @@ it('opens a student question', async () => {
 it.each([false, true])('shows student empty/error state: error=%s', async error => {
     setSession(); server.use(http.get(`${API}/public/api/v1/questions/my`, () => error ? HttpResponse.error() : HttpResponse.json([])));
     renderPage(<QuestionsPage />);
-    expect(await screen.findByText(error ? 'Не удалось загрузить вопросы' : 'У вас пока нет вопросов')).toBeInTheDocument();
+    // Сетевой сбой называется прямо: «нет связи», а не общее «не удалось»
+    expect(await screen.findByText(error ? 'Нет связи с сервером. Проверьте интернет и повторите' : 'У вас пока нет вопросов')).toBeInTheDocument();
+});
+it('retries the student list after a server failure', async () => {
+    setSession(); let reads = 0;
+    server.use(http.get(`${API}/public/api/v1/questions/my`, () => ++reads === 1
+        ? HttpResponse.json({ code: 'server.internal_error', message: 'Внутренняя ошибка сервера', traceId: 'tq' }, { status: 500 })
+        : HttpResponse.json([question])));
+    renderPage(<QuestionsPage />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Не удалось загрузить вопросы');
+    expect(alert).toHaveTextContent('Код обращения: tq');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Как начать?')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+it('keeps the teacher list consistent when an earlier filter request fails late', async () => {
+    setSession('teacher'); let calls = 0;
+    server.use(http.get(`${API}/public/api/v1/teacher/questions/lab-titles`, () => HttpResponse.json([])),
+        http.get(`${API}/public/api/v1/teacher/questions`, async ({ request }) => {
+            calls++;
+            if (!new URL(request.url).searchParams.get('status')) return HttpResponse.json({ code: 'server.internal_error', message: 'x' }, { status: 500 });
+            return HttpResponse.json({ items: [question], totalCount: 1 });
+        }));
+    renderPage(<QuestionsPage />); const user = userEvent.setup();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить вопросы');
+    await user.selectOptions(screen.getAllByRole('combobox')[0], '0');
+    expect(await screen.findByText('Как начать?')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(calls).toBe(2);
 });
 it('sends teacher status, laboratory and search filters to the API', async () => {
     setSession('teacher'); let params = new URLSearchParams();
@@ -27,4 +56,38 @@ it('sends teacher status, laboratory and search filters to the API', async () =>
     await user.type(screen.getByRole('textbox'), 'Иван');
     await waitFor(() => expect(Object.fromEntries(params)).toMatchObject({ status: '2', laboratoryTitle: 'Сети', search: 'Иван' }));
     await screen.findByText('Как начать?');
+});
+
+function pending() {
+    let release!: () => void;
+    const promise = new Promise<void>(resolve => { release = resolve; });
+    return { promise, release };
+}
+
+it('shows question card skeletons in the real card markup until the list arrives', async () => {
+    setSession(); const gate = pending();
+    server.use(http.get(`${API}/public/api/v1/questions/my`, async () => { await gate.promise; return HttpResponse.json([question]); }));
+    const { container } = renderPage(<QuestionsPage />);
+    const region = screen.getByRole('status', { name: 'Загрузка вопросов' });
+    expect(region).toHaveAttribute('aria-busy', 'true');
+    expect(region.querySelectorAll('.qst-card .qst-card__header')).toHaveLength(5);
+    await act(async () => gate.release());
+    expect(await screen.findByText('Как начать?')).toBeInTheDocument();
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeInTheDocument();
+});
+
+it('keeps the teacher filters in place while lab titles and questions load', async () => {
+    setSession('teacher'); const gate = pending();
+    server.use(
+        http.get(`${API}/public/api/v1/teacher/questions/lab-titles`, async () => { await gate.promise; return HttpResponse.json(['Сети']); }),
+        http.get(`${API}/public/api/v1/teacher/questions`, async () => { await gate.promise; return HttpResponse.json({ items: [question], totalCount: 1 }); }),
+    );
+    const { container } = renderPage(<QuestionsPage />);
+    // Пока названия работ грузятся — неактивная заглушка того же поля, а не другой элемент
+    expect(container.querySelector('.qst-filters .qst-filter-select.qst-control--skeleton')).toHaveTextContent('Все лабораторные');
+    expect(screen.getByRole('status', { name: 'Загрузка вопросов' }).querySelectorAll('.qst-card__desc')).toHaveLength(5);
+    await act(async () => gate.release());
+    expect(await screen.findByText('Иван')).toBeInTheDocument();
+    expect(screen.getAllByRole('combobox')).toHaveLength(2);
+    expect(container.querySelector('.qst-control--skeleton')).not.toBeInTheDocument();
 });

@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р’РµСЂСЃРёСЏ РѕС‚С‡РµС‚Р°
+/// Версия отчета
 /// </summary>
 public sealed record LaboratoryReportVersionDto
 {

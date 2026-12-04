@@ -23,6 +23,10 @@ public sealed class GroupService : IGroupService
         => _repository.GetGroupsAsync(cancellationToken);
 
     /// <inheritdoc />
+    public Task<Application.DTO.Laboratories.PagedResultDto<GetGroupListItemDto>> GetGroupsPageAsync(Application.DTO.PageQuery page, CancellationToken cancellationToken)
+        => _repository.GetGroupsPageAsync(page, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<GetGroupDetailsResponse> GetGroupDetailsAsync(Guid groupId, CancellationToken cancellationToken)
     {
         var result = await _repository.GetGroupDetailsAsync(groupId, cancellationToken);
@@ -62,6 +66,11 @@ public sealed class GroupService : IGroupService
         => _repository.GetUngroupedStudentsAsync(cancellationToken);
 
     /// <inheritdoc />
+    public Task<Application.DTO.Laboratories.PagedResultDto<GroupMemberDto>> GetUngroupedStudentsPageAsync(Application.DTO.PageQuery page, string? search,
+        CancellationToken cancellationToken)
+        => _repository.GetUngroupedStudentsPageAsync(page, Application.DTO.PageQuery.LikePattern(Application.DTO.PageQuery.Search(search)), cancellationToken);
+
+    /// <inheritdoc />
     public Task AddStudentToGroupAsync(Guid groupId, Guid userId, CancellationToken cancellationToken)
         => _repository.AddStudentToGroupAsync(groupId, userId, cancellationToken);
 
@@ -84,4 +93,12 @@ public sealed class GroupService : IGroupService
     /// <inheritdoc />
     public Task RemoveTeacherFromGroupAsync(Guid groupId, Guid userId, CancellationToken cancellationToken)
         => _repository.RemoveTeacherFromGroupAsync(groupId, userId, cancellationToken);
+
+    /// <summary>Сколько работ показывает вкладка группы: больше на одном экране не читается</summary>
+    internal const int GroupLaboratoryLimit = 200;
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyCollection<GroupLaboratoryDto>> GetGroupLaboratoriesAsync(Guid groupId, CancellationToken cancellationToken)
+        => await _repository.GetGroupLaboratoriesAsync(groupId, GroupLaboratoryLimit, cancellationToken)
+           ?? throw new GroupException(ErrorCodes.GroupNotFound, "Группа не найдена");
 }

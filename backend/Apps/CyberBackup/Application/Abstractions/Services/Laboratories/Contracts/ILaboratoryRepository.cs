@@ -35,14 +35,25 @@ public interface ILaboratoryRepository
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Сохранить попытку сдачи флага
+    /// Атомарно сохранить попытку сдачи флага одним запросом: под блокировкой пары «студент — работа» прочитать
+    /// историю попыток в окне и записать попытку, только если флаг уже сдан или неверных попыток в окне
+    /// меньше <see cref="FlagAttemptWindow.MaxFailedAttempts"/>. Параллельные запросы одной пары выполняются
+    /// по очереди, поэтому лимит нельзя обойти
     /// </summary>
-    Task<SubmitLaboratoryFlagResponse> SubmitFlagAttemptAsync(
+    Task<FlagAttemptRecordResult> SubmitFlagAttemptAsync(
         Guid studentId,
         Guid laboratoryId,
-        string submittedFlagHash,
-        string submittedFlagMasked,
-        bool isCorrect,
+        FlagAttemptRecord attempt,
+        FlagAttemptWindow window,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// История попыток сдачи флага в окне без блокировки — для показа состояния лимита
+    /// </summary>
+    Task<FlagAttemptHistory> GetFlagAttemptHistoryAsync(
+        Guid studentId,
+        Guid laboratoryId,
+        FlagAttemptWindow window,
         CancellationToken cancellationToken);
 
     /// <summary>
@@ -112,8 +123,10 @@ public interface ILaboratoryRepository
     /// Создать лабораторную работу
     /// </summary>
     Task<Guid> CreateLaboratoryAsync(
+        Guid laboratoryId,
         CreateLaboratoryRequest request,
         string? expectedFlagHash,
+        LaboratoryFlagWrite flag,
         Guid teacherId,
         CancellationToken cancellationToken);
 
@@ -125,20 +138,77 @@ public interface ILaboratoryRepository
         UpdateLaboratoryRequest request,
         string? expectedFlagHash,
         bool updateFlagHash,
+        LaboratoryFlagWrite flag,
         Guid teacherId,
         bool includeAll,
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Удалить лабораторную работу
+    /// Настройки флага работы без проверки владения — для проверки присланного флага
     /// </summary>
-    Task DeleteLaboratoryAsync(Guid laboratoryId, Guid teacherId, bool includeAll, CancellationToken cancellationToken);
+    Task<LaboratoryFlagSettings?> GetFlagSettingsAsync(Guid laboratoryId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Настройки флага неудалённой работы автора (или любой работы для администратора); null — работы нет или она чужая
+    /// </summary>
+    Task<LaboratoryFlagSettings?> GetTeacherFlagSettingsAsync(
+        Guid laboratoryId,
+        Guid teacherId,
+        bool includeAll,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Заменить секрет персонального флага неудалённой работы автора; false — работы нет, она чужая или не персональная
+    /// </summary>
+    Task<bool> ReplaceFlagSecretAsync(
+        Guid laboratoryId,
+        Guid teacherId,
+        bool includeAll,
+        string secretProtected,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Студенты, чей персональный флаг мог быть сдан: открывшие работу и состоящие в группах, которым она доступна,
+    /// кроме <paramref name="excludeStudentId"/>. Один запрос
+    /// </summary>
+    Task<IReadOnlyCollection<Guid>> GetFlagCandidateStudentIdsAsync(
+        Guid laboratoryId,
+        Guid excludeStudentId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Автор работы, её название и имена студентов — для уведомления о сдаче чужого флага
+    /// </summary>
+    Task<ForeignFlagNotificationContext?> GetForeignFlagNotificationContextAsync(
+        Guid laboratoryId,
+        Guid studentId,
+        Guid ownerId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Страница попыток сдать чужой флаг по работе автора, новые сверху; null — работы нет или она чужая
+    /// </summary>
+    Task<PagedResultDto<ForeignFlagAttemptDto>?> GetForeignFlagAttemptsAsync(
+        Guid laboratoryId,
+        Guid teacherId,
+        bool includeAll,
+        GetForeignFlagAttemptsRequest request,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Получить список отчетов студентов для преподавателя
     /// </summary>
     Task<PagedResultDto<TeacherReportListItemDto>> GetTeacherReportsAsync(
         GetTeacherReportListRequest request,
+        Guid teacherId,
+        bool includeAll,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Сводка очереди проверки по тем же правам и фильтрам, что и список отчетов
+    /// </summary>
+    Task<TeacherReportSummaryDto> GetTeacherReportSummaryAsync(
+        GetTeacherReportSummaryRequest request,
         Guid teacherId,
         bool includeAll,
         CancellationToken cancellationToken);
@@ -191,6 +261,15 @@ public interface ILaboratoryRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Матрица ведомости «студент × работа» для преподавателя (права — как у ведомости)
+    /// </summary>
+    Task<TeacherGradebookMatrixResponse> GetTeacherGradebookMatrixAsync(
+        GetTeacherGradebookMatrixRequest request,
+        Guid teacherId,
+        bool includeAll,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Обновить запись ведомости студента
     /// </summary>
     Task<TeacherGradebookItemDto> UpdateGradebookAsync(
@@ -216,15 +295,23 @@ public interface ILaboratoryRepository
     Task<string?> GetLaboratoryTitleAsync(Guid laboratoryId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Получить данные ведомости для экспорта
+    /// Получить данные ведомости для экспорта, не больше <paramref name="limit"/> строк
     /// </summary>
     Task<IReadOnlyCollection<GradebookExportRowDto>> GetTeacherGradebookForExportAsync(
         Guid teacherId,
         bool includeAll,
+        int limit,
         CancellationToken cancellationToken);
 
     /// <summary>
     /// Получить список уникальных блоков лабораторных работ преподавателя
     /// </summary>
     Task<IReadOnlyCollection<string>> GetDistinctBlocksAsync(Guid teacherId, bool includeAll, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Сроки работ в окне: студенту — опубликованные и назначенные его группам, преподавателю — свои и назначенные
+    /// его группам, администратору — все (кроме удалённых и архивных); не больше <paramref name="limit"/> строк
+    /// </summary>
+    Task<IReadOnlyCollection<LaboratoryDeadlineDto>> GetDeadlinesAsync(Guid userId, Domain.User.Enums.UserRole role,
+        DateTimeOffset from, DateTimeOffset to, int limit, CancellationToken cancellationToken);
 }

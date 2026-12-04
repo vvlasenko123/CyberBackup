@@ -1,0 +1,255 @@
+/* Мастер импорта (макет m08): геройская панель шагов, таблица проверки и колонка итога */
+.uimp-page {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    font-family: var(--font-body);
+    color: #E2E8F0;
+}
+
+.uimp-back {
+    align-self: flex-start;
+    color: #60A5FA;
+    font-size: 14px;
+    text-decoration: none;
+}
+
+.uimp-back:hover { text-decoration: underline; }
+
+.uimp-back:focus-visible,
+.uimp-btn:focus-visible,
+.uimp-filter:focus-visible,
+.uimp-card__title:focus-visible {
+    outline: 2px solid #1D9BF0;
+    outline-offset: 2px;
+}
+
+.uimp-hero__title { margin-top: 0; }
+
+.uimp-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.uimp-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.uimp-step__mark {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.16);
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.uimp-step[aria-current='step'] { color: #fff; }
+.uimp-step[aria-current='step'] .uimp-step__mark { background: #fff; color: #1a2566; }
+.uimp-step--done .uimp-step__mark { background: #22C55E; color: #052e16; }
+
+.uimp-step__label { display: block; font-weight: 600; color: inherit; }
+.uimp-step__hint { display: block; margin-top: 2px; font-size: 13px; color: rgba(255, 255, 255, 0.72); overflow-wrap: anywhere; }
+
+.uimp-card {
+    padding: 20px;
+    border: 1px solid #2A3441;
+    border-radius: 18px;
+    background: #1A222C;
+}
+
+.uimp-card__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.uimp-card__title {
+    margin: 0 0 12px;
+    font-family: var(--font-heading);
+    font-size: 19px;
+    font-weight: 600;
+    color: #F1F5F9;
+}
+
+.uimp-card__head .uimp-card__title { margin: 0; }
+
+.uimp-upload { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+
+.uimp-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.uimp-checking { width: 100%; display: grid; gap: 10px; }
+
+.uimp-muted { margin: 0; color: #8A94A6; font-size: 14px; line-height: 1.5; }
+
+.uimp-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 20px;
+    border: 1px solid #2A3441;
+    border-radius: 12px;
+    background: transparent;
+    color: #E2E8F0;
+    font: 600 15px var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.uimp-btn:hover:not(:disabled) { background: #232D3A; }
+.uimp-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.uimp-btn--primary { border-color: #1D7FE0; background: #1D7FE0; color: #fff; }
+.uimp-btn--primary:hover:not(:disabled) { background: #1769BA; }
+.uimp-btn--wide { width: 100%; }
+
+.uimp-check {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 330px;
+    gap: 18px;
+    align-items: start;
+}
+
+.uimp-side { display: flex; flex-direction: column; gap: 12px; }
+
+.uimp-filters {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid #2A3441;
+    border-radius: 12px;
+    background: #111827;
+}
+
+.uimp-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: #A3AEC2;
+    font: 500 14px var(--font-body);
+    cursor: pointer;
+}
+
+.uimp-filter[aria-pressed='true'] { background: #1F2A3A; color: #F1F5F9; }
+.uimp-filter__count { color: #60A5FA; font-weight: 600; }
+
+.uimp-table-wrap { overflow-x: auto; }
+
+.uimp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.uimp-table th {
+    padding: 10px 12px;
+    border-bottom: 1px solid #2A3441;
+    color: #8A94A6;
+    font-weight: 500;
+    text-align: left;
+}
+
+.uimp-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #222B37;
+    vertical-align: top;
+}
+
+.uimp-row--error td { background: rgba(239, 68, 68, 0.05); }
+.uimp-num { color: #8A94A6; font-variant-numeric: tabular-nums; }
+.uimp-name { color: #F1F5F9; font-weight: 600; }
+
+.uimp-status {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.uimp-status--ready { background: rgba(34, 197, 94, 0.14); color: #86EFAC; }
+.uimp-status--invalid { background: rgba(239, 68, 68, 0.14); color: #FCA5A5; }
+.uimp-status--duplicate,
+.uimp-status--taken { background: rgba(245, 158, 11, 0.14); color: #FCD34D; }
+
+.uimp-reason { display: block; margin-top: 4px; color: #A3AEC2; font-size: 13px; }
+.uimp-empty { padding: 16px 12px; }
+
+.uimp-totals {
+    display: flex;
+    gap: 28px;
+    margin: 0 0 16px;
+}
+
+.uimp-totals dd {
+    order: -1;
+    margin: 0;
+    font-family: var(--font-heading);
+    font-size: 32px;
+    font-weight: 700;
+    color: #F1F5F9;
+}
+
+.uimp-totals div { display: flex; flex-direction: column; }
+.uimp-totals dt { color: #8A94A6; font-size: 14px; }
+
+.uimp-label { display: block; margin-bottom: 6px; color: #A3AEC2; font-size: 14px; }
+.uimp-side .uimp-muted { margin-top: 12px; }
+
+.uimp-warning {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    border-radius: 12px;
+    background: rgba(245, 158, 11, 0.1);
+    color: #FDE68A;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.uimp-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.uimp-password { font-size: 14px; color: #FDE68A; user-select: all; }
+.uimp-subtitle { margin: 16px 0 8px; font-size: 16px; color: #F1F5F9; }
+.uimp-failed { margin: 0; padding-left: 18px; color: #FCA5A5; font-size: 14px; }
+
+@media (max-width: 1023.98px) {
+    .uimp-check { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 767.98px) {
+    .uimp-page { padding: 16px; }
+    .uimp-steps { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .uimp-filters { width: 100%; }
+    .uimp-filter { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+    .uimp-btn { width: 100%; }
+}

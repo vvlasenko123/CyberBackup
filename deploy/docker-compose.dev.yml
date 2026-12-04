@@ -7,6 +7,7 @@ x-logging: &default-logging
 services:
   postgres:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-100}"]
     restart: unless-stopped
     logging: *default-logging
     environment:
@@ -49,6 +50,21 @@ services:
       timeout: 5s
       retries: 10
 
+  # Local mail catcher for password reset and address confirmation emails (CB-20).
+  # Started only with the "mail" profile, so the shared dev stand keeps its current containers:
+  #   docker compose -f deploy/docker-compose.dev.yml --profile mail up -d
+  # SMTP and the web UI listen on loopback only; the backend reaches it as mailpit:1025.
+  mailpit:
+    image: ${MAILPIT_IMAGE:-axllent/mailpit:v1.24}
+    profiles: ["mail"]
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      MP_MAX_MESSAGES: 500
+    ports:
+      - "127.0.0.1:${DEV_MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${DEV_MAILPIT_UI_PORT:-8025}:8025"
+
   backend:
     build:
       context: ..
@@ -63,10 +79,18 @@ services:
       - ASPNETCORE_URLS=http://+:8080
       - ASPNETCORE_ENVIRONMENT=Development
     
-      - PostgresOptions__ConnectionString=Host=postgres;Port=5432;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres};Database=${POSTGRES_DB:-cyber-backup-api};Pooling=true;Minimum Pool Size=0;Maximum Pool Size=100;
+      # CB-13: pool per API instance stays below PostgreSQL max_connections (instances x pool + reserve for psql,
+      # migrations and probes); a busy pool makes requests wait up to Timeout seconds instead of 53300 errors.
+      # Max Auto Prepare keeps hot statements prepared per connection (no re-planning); 0 turns it off,
+      # and it must be 0 behind PgBouncer in transaction mode older than 1.21.
+      - PostgresOptions__ConnectionString=Host=postgres;Port=5432;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres};Database=${POSTGRES_DB:-cyber-backup-api};Pooling=true;Minimum Pool Size=0;Maximum Pool Size=${POSTGRES_MAX_POOL_SIZE:-40};Timeout=${POSTGRES_POOL_TIMEOUT_SECONDS:-15};Max Auto Prepare=${POSTGRES_MAX_AUTO_PREPARE:-20};Auto Prepare Min Usages=2;
       - PostgresOptions__AutoMigration=true
     
       - CyberCorsOptions__Origins__0=${DEV_FRONTEND_ORIGIN:-http://localhost:${DEV_FRONTEND_PORT:-5173}}
+
+      # Client IP behind a reverse proxy: empty values trust loopback and Docker networks (172.16.0.0/12) only
+      - TrustedProxyOptions__KnownNetworks__0=${TRUSTED_PROXY_NETWORK:-}
+      - TrustedProxyOptions__KnownProxies__0=${TRUSTED_PROXY_ADDRESS:-}
     
       - JwtOptions__Issuer=solution
       - JwtOptions__Audience=auth-api
@@ -75,6 +99,11 @@ services:
 
       - RefreshTokenOptions__LifetimeDays=7
       - RefreshTokenOptions__TokenBytes=64
+
+      # Auth cookie attributes. Defaults keep Secure + SameSite=None; for an http dev stand on a remote host
+      # set AUTH_COOKIE_SECURE=false and AUTH_COOKIE_SAMESITE=Lax (allowed only with ASPNETCORE_ENVIRONMENT=Development).
+      - AuthCookieOptions__Secure=${AUTH_COOKIE_SECURE:-true}
+      - AuthCookieOptions__SameSite=${AUTH_COOKIE_SAMESITE:-None}
 
       - SmtpOptions__Enabled=${SMTP_ENABLED:-false}
       - SmtpOptions__Host=${SMTP_HOST:-smtp.gmail.com}
@@ -86,11 +115,22 @@ services:
       - SmtpOptions__FromName=${SMTP_FROM_NAME:-CyberBackup}
       - SmtpOptions__TimeoutSeconds=${SMTP_TIMEOUT_SECONDS:-30}
 
+      # Links in emails are built from this address, never from the request Host header.
+      - AccountEmailOptions__PublicAppUrl=${PUBLIC_APP_URL:-${DEV_FRONTEND_ORIGIN:-http://localhost:${DEV_FRONTEND_PORT:-5173}}}
+      # Queued email bodies are encrypted with this key. Unset: a well-known dev value for local machines;
+      # set but empty (the shared dev stand without the secret): bodies are not encrypted.
+      - EmailOutboxOptions__BodyEncryptionKey=${EMAIL_OUTBOX_KEY-bG9jYWwtZGV2LWVtYWlsLW91dGJveC1rZXktY2hhbmc=}
+
       - AuthTokenOptions__ClientId=web-client
       - AuthTokenOptions__Scopes__0=identity
     
       - PasswordHashOptions__Pepper=${PASSWORD_HASH_PEPPER:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
       - PasswordHashOptions__WorkFactor=12
+    
+      # Personal lab flags (CB-18). Unset: well-known dev keys for local machines; set but empty (the shared dev
+      # stand without the GitHub secrets): personal flags are off. "-" instead of ":-" keeps an empty value empty.
+      - PersonalFlagOptions__StandKeySecret=${PERSONAL_FLAG_STAND_KEY_SECRET-bG9jYWwtZGV2LXN0YW5kLWtleS1jaGFuZ2UtbWUtMzI=}
+      - PersonalFlagOptions__SecretEncryptionKey=${PERSONAL_FLAG_SECRET_ENCRYPTION_KEY-bG9jYWwtZGV2LWZsYWctZW5jcnlwdC1jaGFuZ2UtbWU=}
     
       - SuperAdminOptions__Email=${SUPERADMIN_EMAIL:-superadmin@example.com}
       - SuperAdminOptions__Password=${SUPERADMIN_PASSWORD:-admin123}
@@ -101,6 +141,12 @@ services:
       - MinioOptions__SecretKey=${MINIO_ROOT_PASSWORD:-minioadmin}
       - MinioOptions__BucketName=${MINIO_BUCKET_NAME:-cyberbackup}
       - MinioOptions__UseSsl=false
+
+      # CB-11: OpenTelemetry export, off by default. docker-compose.observability.yml turns it on with its collector;
+      # without the overlay point OBSERVABILITY_OTLP_ENDPOINT at an existing collector.
+      - ObservabilityOptions__Enabled=${OBSERVABILITY_ENABLED:-false}
+      - ObservabilityOptions__OtlpEndpoint=${OBSERVABILITY_OTLP_ENDPOINT:-http://otel-collector:4317}
+      - ObservabilityOptions__TraceSampleRatio=${OBS_TRACE_SAMPLE_RATIO:-1.0}
     depends_on:
       postgres:
         condition: service_healthy

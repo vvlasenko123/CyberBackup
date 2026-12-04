@@ -237,3 +237,73 @@
 .cal-page--mobile .cal-modal__actions button {
     min-height: 44px;
 }
+/* Скелетон телефонного календаря (до загрузки чанка с DayPicker) */
+.mobile-calendar__ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 1px 6px;
+    box-sizing: border-box;
+    color: #83c3ff;
+}
+
+.mobile-calendar__ghost-block {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.mobile-calendar__skeleton-months {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 16px 0;
+}
+
+.mobile-calendar__skeleton-caption {
+    margin-bottom: 12px;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.mobile-calendar__skeleton-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.mobile-calendar__skeleton-weekday {
+    padding: 0.5rem 0;
+    text-align: center;
+    color: #a4afbd;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.mobile-calendar__skeleton-day {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 46px;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+/* Срок сдачи — ссылка на работу (С11) */
+.mobile-calendar__event--deadline { background: rgba(250, 204, 21, 0.1); }
+
+.mobile-calendar__deadline-link {
+    display: block;
+    min-height: 24px;
+    color: #FDE68A;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.mobile-calendar__deadline-link:focus-visible {
+    outline: 2px solid #FACC15;
+    outline-offset: 2px;
+}

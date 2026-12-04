@@ -19,6 +19,13 @@ public sealed class PostgresOptions : IValidateOptions<PostgresOptions>
     /// </summary>
     public string? ConnectionString { get; init; }
 
+    /// <summary>
+    /// Включить служебные маршруты /internal/migrations (только суперадмин и не в Production).
+    /// По умолчанию выключено: миграции применяет <c>PostgresAutoMigrationHostedService</c> при старте.
+    /// </summary>
+    /// <remarks>Переменная окружения: <c>PostgresOptions__MigrationEndpointsEnabled=true</c></remarks>
+    public bool MigrationEndpointsEnabled { get; init; }
+
     /// <inheritdoc />
     public ValidateOptionsResult Validate(string? name, PostgresOptions options)
     {

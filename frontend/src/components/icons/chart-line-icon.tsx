@@ -1,6 +1,6 @@
 import { forwardRef, useImperativeHandle } from "react";
 import type { AnimatedIconHandle, AnimatedIconProps } from "./types";
-import { motion, useAnimate } from "motion/react";
+import { m, useAnimate } from "motion/react";
 
 const ChartLineIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
   ({ size = 24, color = "currentColor", strokeWidth = 2, className = "" }, ref) => {
@@ -19,7 +19,7 @@ const ChartLineIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
     useImperativeHandle(ref, () => ({ startAnimation: start, stopAnimation: stop }));
 
     return (
-      <motion.svg
+      <m.svg
         ref={scope}
         xmlns="http://www.w3.org/2000/svg"
         width={size} height={size} viewBox="0 0 24 24"
@@ -29,9 +29,9 @@ const ChartLineIcon = forwardRef<AnimatedIconHandle, AnimatedIconProps>(
         onHoverStart={start} onHoverEnd={stop}
       >
         <path stroke="none" d="M0 0h24v24H0z" fill="none" />
-        <motion.path d="M4 19l16 0" className="base-line" style={{ transformOrigin: "4px 19px" }} />
-        <motion.path d="M4 15l4 -6l4 2l4 -5l4 4" className="chart-line" initial={{ pathLength: 1 }} />
-      </motion.svg>
+        <m.path d="M4 19l16 0" className="base-line" style={{ transformOrigin: "4px 19px" }} />
+        <m.path d="M4 15l4 -6l4 2l4 -5l4 4" className="chart-line" initial={{ pathLength: 1 }} />
+      </m.svg>
     );
   }
 );

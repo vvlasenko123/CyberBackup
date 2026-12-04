@@ -49,7 +49,7 @@ public sealed class LoginUseCaseManager : ILoginUseCaseManager
 
         // Попытка засчитывается до проверки, в том числе для несуществующей почты:
         // иначе по ответу можно было бы отличить её от настоящей
-        var attemptKey = $"login:{email.Value.ToLowerInvariant()}";
+        var attemptKey = PasswordAttemptKeys.Login(email.Value);
         var attempt = await _attemptLimiter.BeginAttemptAsync(attemptKey, cancellationToken);
 
         if (!attempt.IsAllowed)

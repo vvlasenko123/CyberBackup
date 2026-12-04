@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// РЎС‚СЂР°РЅРёС‡РЅС‹Р№ СЂРµР·СѓР»СЊС‚Р°С‚
+/// Страничный результат
 /// </summary>
 public sealed record PagedResultDto<T>(
     IReadOnlyCollection<T> Items,

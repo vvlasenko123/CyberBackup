@@ -42,6 +42,20 @@ public sealed class TeacherReportsController : PublicController
     }
 
     /// <summary>
+    /// Сводка очереди проверки (счётчики вкладок, ждут дольше N дней, самая старая работа)
+    /// </summary>
+    [HttpGet("summary")]
+    public async Task<IActionResult> GetSummary(
+        [FromQuery] GetTeacherReportSummaryRequest request,
+        CancellationToken cancellationToken)
+    {
+        var response = await _laboratoryService.GetTeacherReportSummaryAsync(request, cancellationToken);
+        var result = Ok(response);
+
+        return result;
+    }
+
+    /// <summary>
     /// Получить детали отчета
     /// </summary>
     [HttpGet("{reportId:guid}")]
@@ -67,7 +81,8 @@ public sealed class TeacherReportsController : PublicController
     {
         var file = await _laboratoryService.GetReportFileAsync(reportId, versionId, cancellationToken);
         var result = this.ProtectedFile(file.ContentType, file.OriginalFileName, file.FileSizeBytes, inline,
-            (destination, offset, length, ct) => _fileStorage.CopyToAsync(file.StoragePath, destination, offset, length, ct));
+            (destination, offset, length, ct) => _fileStorage.CopyToAsync(file.StoragePath, destination, offset, length, ct),
+            versionTag: versionId);
 
         return result;
     }

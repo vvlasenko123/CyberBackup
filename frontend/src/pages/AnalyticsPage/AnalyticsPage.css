@@ -1,0 +1,596 @@
+/* Аналитика: элементы управления, графики, таблицы и пустые состояния (ленивая часть экрана).
+   Раскладка и токены — в AnalyticsLayout.css (нужна заглушке Suspense, чтобы не было скачка). */
+
+.anl-field,
+.anl-period {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+.anl-field__label {
+    font-size: var(--anl-text-caption-2);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--anl-text-dim);
+    padding: 0;
+}
+
+.anl-field__error {
+    font-size: var(--anl-text-body-1);
+    color: var(--anl-danger);
+}
+
+.anl-input {
+    min-height: 40px;
+    background: var(--anl-surface);
+    border: 1px solid var(--anl-border-strong);
+    border-radius: 8px;
+    color: var(--anl-text);
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 500;
+    padding: 8px 12px;
+    color-scheme: dark;
+    transition: border-color 0.18s;
+}
+
+.anl-input--select {
+    appearance: none;
+    -webkit-appearance: none;
+    min-width: 180px;
+    padding-right: 34px;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.6)' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+}
+
+.anl-input--select option {
+    background: var(--anl-surface);
+}
+
+.anl-input[aria-invalid='true'] {
+    border-color: var(--anl-danger);
+}
+
+.anl-input:focus-visible,
+.anl-chip:focus-visible,
+.anl-btn:focus-visible,
+.anl-switch__btn:focus-visible,
+.anl-chart-scroll:focus-visible,
+.anl-labs a:focus-visible {
+    outline: 2px solid var(--anl-accent);
+    outline-offset: 2px;
+}
+
+.anl-period__dates {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.anl-period__date {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.anl-period__prefix {
+    font-size: var(--anl-text-body-1);
+    color: var(--anl-text-muted);
+}
+
+.anl-presets {
+    display: flex;
+    gap: 6px;
+    padding-bottom: 2px;
+}
+
+.anl-chip {
+    min-height: 36px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--anl-border-strong);
+    background: transparent;
+    color: var(--anl-text-muted);
+    font-family: var(--font-body);
+    font-size: var(--anl-text-body-1);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s, color 0.18s, border-color 0.18s;
+}
+
+.anl-chip:hover {
+    color: var(--anl-text);
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+.anl-chip[aria-pressed='true'] {
+    background: var(--anl-accent-soft);
+    border-color: var(--anl-accent);
+    color: var(--anl-text);
+}
+
+/* Кнопки: Primary / Secondary / Ghost из дизайн-системы */
+.anl-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    font-family: var(--font-body);
+    font-size: var(--anl-text-body-1);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.18s, border-color 0.18s, color 0.18s;
+}
+
+.anl-btn--secondary {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--anl-border-strong);
+    color: var(--anl-text);
+}
+
+.anl-btn--secondary:hover {
+    background: rgba(255, 255, 255, 0.11);
+}
+
+.anl-btn--ghost {
+    background: transparent;
+    color: #6cb5ff;
+}
+
+.anl-btn--ghost:hover {
+    background: var(--anl-accent-soft);
+}
+
+.anl-scope {
+    margin-top: -4px;
+    font-size: var(--anl-text-body-1);
+    color: var(--anl-text-dim);
+}
+
+.anl-switch {
+    display: inline-flex;
+    flex-shrink: 0;
+    padding: 3px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.anl-switch__btn {
+    min-height: 30px;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--anl-text-muted);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.anl-switch__btn[aria-pressed='true'] {
+    background: var(--anl-surface-raised);
+    color: var(--anl-text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* Графики (SVG вручную, без библиотек) */
+.anl-figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.anl-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.anl-chart-scroll {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 8px;
+}
+
+.anl-grid {
+    stroke: rgba(255, 255, 255, 0.08);
+    stroke-width: 1;
+}
+
+.anl-axis {
+    fill: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+    font-family: var(--font-body);
+}
+
+.anl-axis--caption {
+    font-size: 10px;
+}
+
+.anl-value {
+    fill: var(--anl-text);
+    font-size: 12px;
+    font-weight: 700;
+    font-family: var(--font-body);
+}
+
+.anl-bar--score { fill: var(--anl-accent); }
+.anl-bar--submitted { fill: var(--anl-submitted); background: var(--anl-submitted); }
+.anl-bar--accepted { fill: var(--anl-accepted); background: var(--anl-accepted); }
+.anl-bar--revision { fill: var(--anl-revision); background: var(--anl-revision); }
+
+.anl-line {
+    fill: none;
+    stroke: var(--anl-flags);
+    stroke-width: 2;
+    stroke-linejoin: round;
+}
+
+.anl-dot {
+    fill: var(--anl-surface);
+    stroke: var(--anl-flags);
+    stroke-width: 2;
+}
+
+.anl-legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-size: 12px;
+    color: var(--anl-text-muted);
+}
+
+.anl-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.anl-legend__swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+}
+
+.anl-legend__swatch--line {
+    height: 2px;
+    width: 14px;
+    border-radius: 1px;
+    background: var(--anl-flags);
+}
+
+/* Табличное представление графиков */
+.anl-table-scroll {
+    overflow-x: auto;
+}
+
+.anl-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--anl-text-body-1);
+    font-variant-numeric: tabular-nums;
+}
+
+.anl-table th,
+.anl-table td {
+    padding: 9px 10px;
+    text-align: right;
+    border-bottom: 1px solid var(--anl-border);
+    white-space: nowrap;
+}
+
+.anl-table th:first-child {
+    text-align: left;
+}
+
+.anl-table thead th {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--anl-text-dim);
+}
+
+.anl-table tbody th {
+    font-weight: 500;
+}
+
+/* Проблемные работы */
+.anl-labs {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--anl-text-body-1);
+    font-variant-numeric: tabular-nums;
+}
+
+.anl-labs thead th {
+    padding: 0 12px 10px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--anl-text-dim);
+    white-space: nowrap;
+}
+
+.anl-labs tbody th,
+.anl-labs tbody td {
+    padding: 12px;
+    text-align: left;
+    vertical-align: top;
+    border-top: 1px solid var(--anl-border);
+    font-weight: 400;
+}
+
+.anl-labs__row--problem th {
+    box-shadow: inset 3px 0 0 var(--anl-danger);
+}
+
+.anl-labs__title {
+    display: block;
+    font-weight: 600;
+    color: var(--anl-text);
+}
+
+.anl-labs__title a {
+    color: inherit;
+    text-decoration: none;
+    border-radius: 2px;
+}
+
+.anl-labs__title a:hover {
+    color: #6cb5ff;
+    text-decoration: underline;
+}
+
+.anl-labs__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--anl-text-dim);
+}
+
+.anl-labs__value {
+    display: block;
+    font-weight: 600;
+}
+
+.anl-labs__muted {
+    color: var(--anl-text-dim);
+    font-weight: 400;
+}
+
+.anl-labs__sub {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+}
+
+.anl-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: var(--anl-text-caption-2);
+    font-weight: 700;
+}
+
+.anl-badge--problem {
+    background: rgba(248, 113, 113, 0.15);
+    color: #fca5a5;
+}
+
+.anl-progress {
+    display: block;
+    width: 100%;
+    max-width: 140px;
+    height: 4px;
+    margin-top: 8px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+
+.anl-progress__fill {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--anl-accepted);
+}
+
+.anl-labs__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.anl-labs__footer .anl-btn {
+    margin-left: auto;
+}
+
+/* Пустые состояния и ошибки */
+.anl-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 28px;
+    background: var(--anl-surface);
+    border: 1px dashed var(--anl-border-strong);
+    border-radius: var(--anl-radius);
+}
+
+.anl-empty--inline {
+    padding: 20px;
+    background: transparent;
+}
+
+.anl-empty__title {
+    font-size: var(--anl-text-header-1);
+    font-weight: 700;
+}
+
+.anl-empty__hint {
+    max-width: 52ch;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--anl-text-muted);
+}
+
+.anl-empty .anl-btn {
+    margin-top: 6px;
+}
+
+.anl-error {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* Фирменная сетка поверх синего градиента — только для «геройских» пустых состояний */
+.anl-empty--hero {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    border: 0;
+    min-height: 200px;
+    justify-content: flex-end;
+    background:
+        radial-gradient(75% 75% at 18% 12%, rgba(29, 155, 240, 0.45) 0%, transparent 55%),
+        radial-gradient(65% 80% at 88% 90%, rgba(102, 110, 234, 0.40) 0%, transparent 60%),
+        linear-gradient(135deg, #243089 0%, #221fc7 40%, #1a2566 78%, #141d52 100%);
+}
+
+.anl-empty--hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+    background-size: 40px 40px;
+    -webkit-mask-image: radial-gradient(120% 140% at 20% 0%, #000 45%, transparent 100%);
+    mask-image: radial-gradient(120% 140% at 20% 0%, #000 45%, transparent 100%);
+}
+
+.anl-empty--hero .anl-empty__hint {
+    color: rgba(255, 255, 255, 0.82);
+}
+
+@media (max-width: 768px) {
+    .anl-input {
+        font-size: 16px;
+        min-height: 44px;
+        width: 100%;
+    }
+
+    .anl-period__dates {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .anl-period__date {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+        min-width: 0;
+    }
+
+    .anl-presets {
+        flex-wrap: wrap;
+    }
+
+    .anl-chip,
+    .anl-btn,
+    .anl-switch__btn {
+        min-height: 44px;
+    }
+
+    .anl-labs thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .anl-labs,
+    .anl-labs tbody,
+    .anl-labs tr {
+        display: block;
+    }
+
+    .anl-labs tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 12px;
+        padding: 14px 0;
+        border-top: 1px solid var(--anl-border);
+    }
+
+    .anl-labs tbody th,
+    .anl-labs tbody td {
+        display: block;
+        padding: 0;
+        border: 0;
+    }
+
+    .anl-labs tbody th {
+        grid-column: 1 / -1;
+    }
+
+    .anl-labs__row--problem th {
+        box-shadow: none;
+    }
+
+    .anl-labs tr.anl-labs__row--problem {
+        box-shadow: inset 3px 0 0 var(--anl-danger);
+        padding-left: 12px;
+    }
+
+    .anl-labs tbody td::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: 2px;
+        font-size: var(--anl-text-caption-2);
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--anl-text-dim);
+    }
+
+    .anl-empty {
+        padding: 20px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .anl-content,
+    .anl-chip,
+    .anl-btn,
+    .anl-input {
+        transition: none;
+    }
+}

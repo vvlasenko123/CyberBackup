@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.103.0" />
+    <!-- Транзитивно через ClosedXML/DocumentFormat.OpenXml; закреплено на исправленной версии -->
+    <PackageReference Include="System.IO.Packaging" Version="8.0.1" />
     <PackageReference Include="SkiaSharp" Version="3.119.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.0" />
   </ItemGroup>

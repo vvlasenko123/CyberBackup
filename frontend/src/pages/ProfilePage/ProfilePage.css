@@ -1,4 +1,23 @@
+/* Токены экрана профиля: общие для страницы и модалки (модалка рендерится внутри .profile-page) */
 .profile-page {
+    --pf-surface: #20252b;
+    --pf-surface-sunken: #171c22;
+    --pf-dialog: #1F2937;
+    --pf-input: #111827;
+    --pf-line: rgba(255, 255, 255, 0.07);
+    --pf-line-strong: #374151;
+    --pf-text: #F3F4F6;
+    --pf-text-secondary: #D1D5DB;
+    /* #9CA3AF на #1F2937 — 6.0:1, на #20252b — 6.4:1 (WCAG AA) */
+    --pf-text-muted: #9CA3AF;
+    --pf-accent: #027ef2;
+    --pf-accent-hover: #0267c4;
+    --pf-link: #4DB0FF;
+    --pf-danger: #F87171;
+    --pf-success: #4ADE80;
+    --pf-focus: #4DB0FF;
+    --pf-radius-control: 10px;
+    --pf-duration: 0.18s;
     font-family: var(--font-body);
     display: flex;
     flex-direction: column;
@@ -94,6 +113,7 @@
 }
 
 .profile-avatar {
+    position: relative;
     flex-shrink: 0;
     border-radius: 50%;
     background: linear-gradient(140deg, #9333EA 0%, #6D28D9 100%);
@@ -270,6 +290,7 @@
     align-items: center;
     justify-content: center;
     color: var(--accent);
+    background: rgba(255, 255, 255, 0.06);
     background: color-mix(in srgb, var(--accent) 15%, transparent);
     margin-bottom: 12px;
 }
@@ -291,7 +312,7 @@
 .profile-stat__hint {
     margin-top: 6px;
     font-size: 12px;
-    color: #6B7280;
+    color: var(--pf-text-muted);
 }
 
 .profile-stat__bar {
@@ -371,7 +392,7 @@
 
 .profile-empty {
     font-size: 13px;
-    color: #6B7280;
+    color: var(--pf-text-muted);
 }
 
 .profile-empty--action {
@@ -425,7 +446,7 @@
 
 .profile-contact__label {
     font-size: 12px;
-    color: #6B7280;
+    color: var(--pf-text-muted);
 }
 
 .profile-contact__value {
@@ -443,7 +464,8 @@ a.profile-contact__value:hover {
 }
 
 .profile-contact__value--empty {
-    color: #4B5563;
+    color: var(--pf-text-muted);
+    font-style: normal;
 }
 
 .profile-security__row {
@@ -516,6 +538,93 @@ a.profile-contact__value:hover {
     color: #8ccbff;
 }
 
+.profile-btn--danger {
+    color: var(--pf-danger);
+}
+
+.profile-btn--danger:hover:not(:disabled) {
+    color: #FCA5A5;
+}
+
+/* Видимый фокус с клавиатуры для всех интерактивных элементов экрана */
+.profile-btn:focus-visible,
+.profile-lab:focus-visible,
+.profile-empty--action:focus-visible,
+.profile-modal__close:focus-visible,
+a.profile-contact__value:focus-visible {
+    outline: 2px solid var(--pf-focus);
+    outline-offset: 2px;
+}
+
+/* Состояние загрузки аватара: кольцо прогресса поверх фото */
+.profile-avatar--busy img,
+.profile-avatar--busy>span[aria-hidden] {
+    opacity: 0.55;
+}
+
+.profile-avatar__progress {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(var(--pf-focus) var(--progress, 0deg), rgba(255, 255, 255, 0.12) 0deg);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
+    transition: background var(--pf-duration) linear;
+}
+
+.profile-spinner {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #fff;
+    animation: profile-spin 0.7s linear infinite;
+}
+
+@keyframes profile-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .profile-spinner {
+        animation-duration: 2s;
+    }
+
+    .profile-avatar__progress,
+    .profile-stat__bar span {
+        transition: none;
+    }
+}
+
+/* Ошибка загрузки профиля с повтором */
+.profile-alert {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: rgba(127, 29, 29, 0.25);
+    border: 1px solid #7F1D1D;
+    color: #FCA5A5;
+}
+
+.profile-alert__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13px;
+    color: #FECACA;
+}
+
+.profile-alert__text strong {
+    font-size: 14px;
+    color: #FEE2E2;
+}
+
 .profile-modal {
     position: fixed;
     inset: 0;
@@ -525,6 +634,7 @@ a.profile-contact__value:hover {
     justify-content: center;
     padding: 24px;
     background: rgba(5, 9, 14, 0.7);
+    -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
     animation: profile-fade 0.18s ease-out;
 }
@@ -533,7 +643,9 @@ a.profile-contact__value:hover {
     box-sizing: border-box;
     width: min(620px, 100%);
     max-height: calc(100vh - 48px);
+    max-height: calc(100dvh - 48px);
     overflow-y: auto;
+    overscroll-behavior: contain;
     background: #1F2937;
     border: 1px solid #374151;
     border-radius: 18px;
@@ -568,6 +680,7 @@ a.profile-contact__value:hover {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
     margin-bottom: 20px;
 }
 
@@ -580,6 +693,7 @@ a.profile-contact__value:hover {
 }
 
 .profile-modal__close {
+    flex-shrink: 0;
     width: 34px;
     height: 34px;
     display: flex;
@@ -616,8 +730,18 @@ a.profile-contact__value:hover {
 
 .profile-modal__avatar-buttons {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+}
+
+.profile-modal__avatar-actions {
+    min-width: 0;
+    align-items: flex-start;
+}
+
+.profile-modal__retry {
+    margin-top: -4px;
 }
 
 .profile-modal__grid {
@@ -656,12 +780,14 @@ a.profile-contact__value:hover {
 }
 
 .profile-field__input::placeholder {
-    color: #4B5563;
+    color: #8B93A1;
+    opacity: 1;
 }
 
 .profile-field__input:focus {
     outline: none;
     border-color: #1D9BF0;
+    box-shadow: 0 0 0 3px rgba(29, 155, 240, 0.25);
 }
 
 .profile-field__input:disabled {
@@ -675,6 +801,10 @@ a.profile-contact__value:hover {
     border-color: #EF4444;
 }
 
+.profile-field__input--error:focus {
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+}
+
 .profile-field__textarea {
     resize: vertical;
     min-height: 96px;
@@ -682,12 +812,20 @@ a.profile-contact__value:hover {
 }
 
 .profile-field__hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 12px;
-    color: #6B7280;
+    line-height: 1.4;
+    color: var(--pf-text-muted);
 }
 
 .profile-field__hint--error {
-    color: #F87171;
+    color: var(--pf-danger);
+}
+
+.profile-field__hint--success {
+    color: var(--pf-success);
 }
 
 .profile-field__counter {
@@ -696,12 +834,21 @@ a.profile-contact__value:hover {
     gap: 12px;
 }
 
-.profile-field__counter>span {
+.profile-field__counter {
+    display: flex;
+}
+
+.profile-field__counter>span:last-child {
     margin-left: auto;
+    flex-shrink: 0;
     font-variant-numeric: tabular-nums;
 }
 
 .profile-modal__error {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    line-height: 1.45;
     margin-top: 16px;
     background: rgba(127, 29, 29, 0.25);
     border: 1px solid #7F1D1D;
@@ -819,13 +966,41 @@ a.profile-contact__value:hover {
     }
 
     .profile-modal {
-        padding: 10px;
+        padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
         align-items: flex-end;
     }
 
     .profile-modal__dialog {
-        max-height: calc(100dvh - 20px);
+        max-height: calc(100vh - 20px);
+        max-height: calc(100dvh - max(10px, env(safe-area-inset-top)));
         padding: 18px 16px 0;
+        border-radius: 18px 18px 0 0;
+    }
+
+    .profile-modal__close {
+        width: 44px;
+        height: 44px;
+    }
+
+    .profile-btn {
+        min-height: 44px;
+    }
+
+    .profile-btn--text {
+        padding: 4px 8px;
+    }
+
+    .profile-alert {
+        flex-wrap: wrap;
+    }
+
+    .profile-alert .profile-btn {
+        width: 100%;
+    }
+
+    .profile-contact__value,
+    .profile-about {
+        font-size: 15px;
     }
 
     .profile-modal__avatar-row {
@@ -862,4 +1037,14 @@ a.profile-contact__value:hover {
         bottom: max(14px, env(safe-area-inset-bottom));
         justify-content: center;
     }
+}
+.profile-chip-skeleton {
+    border-radius: 6px;
+}
+
+/* Живой регион тостов всегда в DOM, но не занимает место в колонке страницы */
+.profile-toast-region {
+    position: fixed;
+    width: 0;
+    height: 0;
 }

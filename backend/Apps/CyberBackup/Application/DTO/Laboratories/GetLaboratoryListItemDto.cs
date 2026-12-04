@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р­Р»РµРјРµРЅС‚ СЃРїРёСЃРєР° Р»Р°Р±РѕСЂР°С‚РѕСЂРЅС‹С… СЂР°Р±РѕС‚ РґР»СЏ СЃС‚СѓРґРµРЅС‚Р°
+/// Элемент списка лабораторных работ для студента
 /// </summary>
 public sealed record GetLaboratoryListItemDto
 {
@@ -20,5 +20,15 @@ public sealed record GetLaboratoryListItemDto
     public bool IsCompleted { get; init; }
     public int ProgressPercent { get; init; }
     public int SortOrder { get; init; }
+
+    /// <summary>
+    /// Срок сдачи работы (UTC), если задан
+    /// </summary>
+    public DateTimeOffset? DeadlineAtUtc { get; init; }
+
+    /// <summary>
+    /// Студент уже сдал верный флаг по этой работе
+    /// </summary>
+    public bool FlagSubmitted { get; init; }
 }
 

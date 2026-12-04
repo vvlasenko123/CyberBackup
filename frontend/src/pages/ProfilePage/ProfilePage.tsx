@@ -1,20 +1,20 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Skeleton, SkeletonRegion } from '../../components/Skeleton/Skeleton';
 import { Icon, type IconName } from '../../components/Icon';
 import axiosInstance from '../../utils/axiosInstance';
 import {
-    DEMO_EMAIL,
     DEMO_FALLBACK,
     DEMO_LEADERBOARD,
     DEMO_PROGRESS,
-    fetchProfileExtras,
-    fetchUser,
-    updateProfileExtras,
-    type ProfileExtras,
-    type ProfileUpdate,
+    formatPhone,
+    loadMyProfile,
+    primeAvatar,
+    type Profile,
 } from '../../features/profile/profileApi';
+import { useAvatarUrl } from '../../features/profile/useAvatarUrl';
 import { ProfileEditModal } from './ProfileEditModal';
+import { PROFILE_TEXT as T, ROLE_LABEL, getInitials } from './profileText';
 import './ProfilePage.css';
 
 
@@ -49,11 +49,9 @@ interface GetGroupLeaderboardResponse {
     items: { studentId: string }[];
 }
 
-const ROLE_LABEL: Record<string, string> = {
-    student: 'Студент',
-    teacher: 'Преподаватель',
-    admin: 'Администратор',
-};
+interface GetMyGradebookResponse {
+    student?: { groupName?: string | null };
+}
 
 const STATUS_META: Record<StudentLaboratoryStatus, { label: string; cls: string }> = {
     [StudentLaboratoryStatus.NotStarted]: { label: 'Не начата', cls: 'muted' },
@@ -63,19 +61,16 @@ const STATUS_META: Record<StudentLaboratoryStatus, { label: string; cls: string 
     [StudentLaboratoryStatus.RevisionRequired]: { label: 'На доработке', cls: 'red' },
 };
 
-const getInitials = (name: string) =>
-    name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map(part => part[0].toUpperCase())
-        .join('') || '?';
 
 const formatSince = (iso?: string) => {
     if (!iso) return null;
-    const d = new Date(iso);
+    // .NET отдаёт до 7 знаков дробной части секунд; спецификация Date допускает 3, старые Safari строже
+    const d = new Date(iso.replace(/(\.\d{3})\d+/, '$1'));
     if (!Number.isFinite(d.getTime())) return null;
-    return d.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+    // «с октября 2026 г.»: родительный падеж месяца Intl даёт только в формате с днём, день убираем
+    const parts = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(d);
+    const dayIndex = parts.findIndex(part => part.type === 'day');
+    return parts.filter((_, index) => index !== dayIndex && index !== dayIndex + 1).map(part => part.value).join('');
 };
 
 
@@ -83,7 +78,7 @@ const StatTile: React.FC<{ icon: IconName; label: string; value: React.ReactNode
     icon, label, value, hint, accent = 'blue',
 }) => (
     <div className={`profile-stat profile-stat--${accent}`}>
-        <div className="profile-stat__icon"><Icon name={icon} size={18} /></div>
+        <div className="profile-stat__icon" aria-hidden="true"><Icon name={icon} size={18} /></div>
         <div className="profile-stat__label">{label}</div>
         <div className="profile-stat__value">{value}</div>
         {hint && <div className="profile-stat__hint">{hint}</div>}
@@ -91,58 +86,69 @@ const StatTile: React.FC<{ icon: IconName; label: string; value: React.ReactNode
 );
 
 
-const ContactRow: React.FC<{ icon: IconName; label: string; value: string; href?: string }> = ({ icon, label, value, href }) => (
+const ContactRow: React.FC<{ icon: IconName; label: string; value: string; href?: string; external?: boolean }> = ({
+    icon, label, value, href, external,
+}) => (
     <div className="profile-contact">
-        <div className="profile-contact__icon"><Icon name={icon} size={16} /></div>
+        <div className="profile-contact__icon" aria-hidden="true"><Icon name={icon} size={16} /></div>
         <div className="profile-contact__body">
             <div className="profile-contact__label">{label}</div>
             {value
                 ? href
-                    ? <a className="profile-contact__value" href={href} target="_blank" rel="noreferrer">{value}</a>
+                    ? <a className="profile-contact__value" href={href} {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{value}</a>
                     : <div className="profile-contact__value">{value}</div>
-                : <div className="profile-contact__value profile-contact__value--empty">Не указан</div>}
+                : <div className="profile-contact__value profile-contact__value--empty">{T.notSet}</div>}
         </div>
     </div>
 );
 
+type LoadState = 'loading' | 'ready' | 'error';
+
 
 const ProfilePage: React.FC = () => {
     const navigate = useNavigate();
-    const userId = localStorage.getItem('user_id') || '';
     const role = localStorage.getItem('user_role') || 'student';
     const isStudent = role === 'student';
+    const storedName = localStorage.getItem('user_name') || '';
 
-    const [fullName, setFullName] = useState(localStorage.getItem('user_name') || '');
-    const [email, setEmail] = useState('');
-    const [createdAt, setCreatedAt] = useState<string | undefined>();
-    const [extras, setExtras] = useState<ProfileExtras | null>(null);
+    const [profile, setProfile] = useState<Profile | null>(null);
+    const [loadState, setLoadState] = useState<LoadState>('loading');
+    const [reloadKey, setReloadKey] = useState(0);
     const [progress, setProgress] = useState<GetMyProgressResponse | null>(null);
     const [leaderboard, setLeaderboard] = useState<GetGroupLeaderboardResponse | null>(null);
+    const [groupName, setGroupName] = useState('');
     const [loadingStats, setLoadingStats] = useState(isStudent);
     const [editing, setEditing] = useState(false);
     const [toast, setToast] = useState('');
     const [demo, setDemo] = useState(false);
+    const editButtonRef = useRef<HTMLButtonElement>(null);
 
     useEffect(() => {
-        fetchUser(userId)
-            .then(user => {
-                setFullName(user.fullName);
-                setEmail(user.email);
-                setCreatedAt(user.createdAt);
+        const controller = new AbortController();
+        loadMyProfile(controller.signal)
+            .then(loaded => {
+                if (controller.signal.aborted) return;
+                setProfile(loaded);
+                setLoadState('ready');
             })
             .catch(() => {
-                if (DEMO_FALLBACK) setEmail(DEMO_EMAIL);
+                if (!controller.signal.aborted) setLoadState('error');
             });
+        return () => controller.abort();
+    }, [reloadKey]);
 
-        fetchProfileExtras(userId).then(setExtras);
-
+    useEffect(() => {
         if (!isStudent) return;
+        let cancelled = false;
         Promise.allSettled([
             axiosInstance.get<GetMyProgressResponse>('/public/api/v1/laboratories/progress/my'),
             axiosInstance.get<GetGroupLeaderboardResponse>('/public/api/v1/laboratories/progress/leaderboard'),
-        ]).then(([p, l]) => {
+            axiosInstance.get<GetMyGradebookResponse>('/public/api/v1/gradebook/my'),
+        ]).then(([p, l, g]) => {
+            if (cancelled) return;
             if (p.status === 'fulfilled') setProgress(p.value.data);
             if (l.status === 'fulfilled') setLeaderboard(l.value.data);
+            if (g.status === 'fulfilled') setGroupName(g.value.data.student?.groupName?.trim() ?? '');
             if (DEMO_FALLBACK && p.status === 'rejected') {
                 setProgress(DEMO_PROGRESS as unknown as GetMyProgressResponse);
                 setLeaderboard(DEMO_LEADERBOARD);
@@ -150,7 +156,8 @@ const ProfilePage: React.FC = () => {
             }
             setLoadingStats(false);
         });
-    }, [userId, isStudent]);
+        return () => { cancelled = true; };
+    }, [isStudent]);
 
     useEffect(() => {
         if (!toast) return;
@@ -158,64 +165,102 @@ const ProfilePage: React.FC = () => {
         return () => clearTimeout(timer);
     }, [toast]);
 
-    const handleSave = useCallback(async (update: ProfileUpdate) => {
-        const saved = await updateProfileExtras(userId, update);
-        setExtras(saved);
+    const avatarUrl = useAvatarUrl(profile?.id, profile?.avatarUpdatedAt);
+
+    const handleSaved = useCallback((saved: Profile) => {
+        setProfile(prev => (prev ? { ...saved, avatarUpdatedAt: prev.avatarUpdatedAt } : saved));
         setEditing(false);
-        setToast('Профиль сохранён');
-    }, [userId]);
+        setToast(T.saved);
+    }, []);
+
+    const handleAvatarChanged = useCallback((avatarUpdatedAt: string | null, file?: File) => {
+        setProfile(prev => {
+            if (!prev) return prev;
+            if (avatarUpdatedAt && file) primeAvatar(prev.id, avatarUpdatedAt, file);
+            return { ...prev, avatarUpdatedAt };
+        });
+    }, []);
 
     const closeEditor = useCallback(() => setEditing(false), []);
+    const openEditor = () => {
+        if (profile) setEditing(true);
+    };
 
-    const displayName = fullName || 'Пользователь';
-    const displayEmail = email || (fullName.includes('@') ? fullName : '');
+    const displayName = profile?.fullName || storedName || T.fallbackName;
     const initials = getInitials(displayName);
-    const since = formatSince(createdAt);
+    const since = formatSince(profile?.createdAt);
     const groupSize = leaderboard?.items.length ?? 0;
     const recentLabs = progress?.laboratories.slice(0, 5) ?? [];
+    const phone = formatPhone(profile?.phone ?? null);
+    const telegram = profile?.telegram ?? '';
 
     return (
         <div className="profile-page">
-            <section className="profile-hero">
+            <section className="profile-hero" aria-label={T.pageLabel}>
                 <div className="profile-hero__cover" />
                 <div className="profile-hero__body">
                     <div className="profile-avatar profile-avatar--lg">
-                        {extras?.avatarUrl ? <img src={extras.avatarUrl} alt="" /> : initials}
+                        {avatarUrl ? <img src={avatarUrl} alt={T.avatarAlt(displayName)} width={112} height={112} decoding="async" /> : <span aria-hidden="true">{initials}</span>}
                     </div>
 
                     <div className="profile-hero__info">
                         <h2 className="profile-hero__name">{displayName}</h2>
                         <div className="profile-hero__chips">
                             <span className="profile-chip profile-chip--role">{ROLE_LABEL[role] ?? role}</span>
-                            {isStudent && extras?.groupName && (
+                            {isStudent && groupName && (
                                 <span className="profile-chip">
-                                    <Icon name="users" size={13} /> {extras.groupName}
+                                    <Icon name="users" size={13} /> {groupName}
                                 </span>
                             )}
-                            {since && <span className="profile-chip profile-chip--muted">На платформе с {since}</span>}
+                            {since && <span className="profile-chip profile-chip--muted">{T.since(since)}</span>}
+                            {/* Место под чип «На платформе с …», чтобы шапка не прыгала после загрузки */}
+                            {loadState === 'loading' && <Skeleton width={190} height={26} className="profile-chip-skeleton" />}
                         </div>
                     </div>
 
-                    <button className="profile-btn profile-btn--primary profile-hero__edit" onClick={() => setEditing(true)} disabled={!extras}>
-                        <Icon name="edit" size={15} /> Редактировать
+                    <button
+                        ref={editButtonRef}
+                        type="button"
+                        className="profile-btn profile-btn--primary profile-hero__edit"
+                        onClick={openEditor}
+                        disabled={loadState !== 'ready'}
+                    >
+                        <Icon name="edit" size={15} /> {T.edit}
                     </button>
                 </div>
             </section>
 
+            {loadState === 'error' && (
+                <div className="profile-alert" role="alert">
+                    <Icon name="alertCircle" size={18} />
+                    <div className="profile-alert__text">
+                        <strong>{T.loadErrorTitle}</strong>
+                        <span>{T.loadErrorHint}</span>
+                    </div>
+                    <button
+                        type="button"
+                        className="profile-btn profile-btn--ghost"
+                        onClick={() => { setLoadState('loading'); setReloadKey(key => key + 1); }}
+                    >
+                        {T.retry}
+                    </button>
+                </div>
+            )}
+
             <div className="profile-grid">
                 <div className="profile-main">
                     {isStudent && (
-                        <section className="profile-card">
+                        <section className="profile-card" aria-labelledby="profile-stats-title">
                             <div className="profile-card__head">
-                                <h3 className="profile-card__title">Статистика</h3>
+                                <h3 id="profile-stats-title" className="profile-card__title">{T.statsTitle}</h3>
                                 {demo && (
-                                    <span className="profile-chip profile-chip--demo" title="Сервер недоступен — показан пример данных">
-                                        Демо-данные
+                                    <span className="profile-chip profile-chip--demo" title={T.demoHint}>
+                                        {T.demoChip}
                                     </span>
                                 )}
                             </div>
                             {loadingStats ? (
-                                <SkeletonRegion className="profile-stats">
+                                <SkeletonRegion className="profile-stats" label={T.statsLoading}>
                                     {[0, 1, 2, 3].map(i => (
                                         <div key={i} className="profile-stat"><Skeleton height={86} /></div>
                                     ))}
@@ -224,31 +269,38 @@ const ProfilePage: React.FC = () => {
                                 <div className="profile-stats">
                                     <StatTile
                                         icon="trending"
-                                        label="Баллы"
+                                        label={T.points}
                                         value={progress ? progress.earnedPoints : '—'}
-                                        hint={progress ? `из ${progress.totalPoints}` : 'нет данных'}
+                                        hint={progress ? T.outOf(progress.totalPoints) : T.noData}
                                     />
                                     <StatTile
                                         icon="checkCircle"
                                         accent="green"
-                                        label="Лабораторные"
+                                        label={T.labs}
                                         value={progress ? `${progress.completedLaboratories}/${progress.totalLaboratories}` : '—'}
-                                        hint="выполнено"
+                                        hint={T.labsDone}
                                     />
                                     <StatTile
                                         icon="flag"
                                         accent="violet"
-                                        label="Место в группе"
+                                        label={T.rank}
                                         value={leaderboard && leaderboard.currentUserRank > 0 ? `#${leaderboard.currentUserRank}` : '—'}
-                                        hint={groupSize ? `из ${groupSize}` : 'рейтинг недоступен'}
+                                        hint={groupSize ? T.outOf(groupSize) : T.rankUnavailable}
                                     />
                                     <StatTile
                                         icon="clock"
                                         accent="orange"
-                                        label="Прогресс курса"
+                                        label={T.courseProgress}
                                         value={progress ? `${progress.progressPercent}%` : '—'}
                                         hint={
-                                            <span className="profile-stat__bar">
+                                            <span
+                                                className="profile-stat__bar"
+                                                role="progressbar"
+                                                aria-label={T.courseProgress}
+                                                aria-valuemin={0}
+                                                aria-valuemax={100}
+                                                aria-valuenow={Math.min(progress?.progressPercent ?? 0, 100)}
+                                            >
                                                 <span style={{ transform: `scaleX(${Math.min(progress?.progressPercent ?? 0, 100) / 100})` }} />
                                             </span>
                                         }
@@ -259,24 +311,24 @@ const ProfilePage: React.FC = () => {
                     )}
 
                     {isStudent && (
-                        <section className="profile-card">
+                        <section className="profile-card" aria-labelledby="profile-labs-title">
                             <div className="profile-card__head">
-                                <h3 className="profile-card__title">Последние работы</h3>
-                                <button className="profile-btn profile-btn--text" onClick={() => navigate('/progress')}>
-                                    Весь прогресс <Icon name="chevronRight" size={14} />
+                                <h3 id="profile-labs-title" className="profile-card__title">{T.recentTitle}</h3>
+                                <button type="button" className="profile-btn profile-btn--text profile-btn--link" onClick={() => navigate('/progress')}>
+                                    {T.allProgress} <Icon name="chevronRight" size={14} />
                                 </button>
                             </div>
                             {loadingStats ? (
-                                <SkeletonRegion><Skeleton height={44} /><Skeleton height={44} /></SkeletonRegion>
+                                <SkeletonRegion label={T.recentLoading}><Skeleton height={44} /><Skeleton height={44} /></SkeletonRegion>
                             ) : recentLabs.length === 0 ? (
-                                <div className="profile-empty">Пока нет начатых лабораторных</div>
+                                <div className="profile-empty">{T.noLabs}</div>
                             ) : (
                                 <ul className="profile-labs">
                                     {recentLabs.map(lab => {
                                         const meta = STATUS_META[lab.status] ?? STATUS_META[StudentLaboratoryStatus.NotStarted];
                                         return (
                                             <li key={lab.laboratoryId}>
-                                                <button className="profile-lab" onClick={() => navigate(`/labs/${lab.laboratoryId}`)}>
+                                                <button type="button" className="profile-lab" onClick={() => navigate(`/labs/${lab.laboratoryId}`)}>
                                                     <span className="profile-lab__title">{lab.title}</span>
                                                     <span className="profile-lab__points">{lab.earnedPoints}/{lab.maxPoints}</span>
                                                     <span className={`profile-status profile-status--${meta.cls}`}>{meta.label}</span>
@@ -289,44 +341,62 @@ const ProfilePage: React.FC = () => {
                         </section>
                     )}
 
-                    <section className="profile-card">
-                        <div className="profile-card__head">
-                            <h3 className="profile-card__title">О себе</h3>
-                        </div>
-                        {!extras ? (
-                            <SkeletonRegion><Skeleton height={14} /><Skeleton width="70%" height={14} /></SkeletonRegion>
-                        ) : extras.about ? (
-                            <p className="profile-about">{extras.about}</p>
-                        ) : (
-                            <button className="profile-empty profile-empty--action" onClick={() => setEditing(true)}>
-                                <Icon name="plus" size={15} /> Расскажите о себе — это увидят преподаватели и одногруппники
-                            </button>
-                        )}
-                    </section>
+                    {loadState !== 'error' && (
+                        <section className="profile-card" aria-labelledby="profile-about-title">
+                            <div className="profile-card__head">
+                                <h3 id="profile-about-title" className="profile-card__title">{T.aboutTitle}</h3>
+                            </div>
+                            {loadState === 'loading' || !profile ? (
+                                <SkeletonRegion label={T.profileLoading}><Skeleton height={14} /><Skeleton width="70%" height={14} /></SkeletonRegion>
+                            ) : profile.about ? (
+                                <p className="profile-about">{profile.about}</p>
+                            ) : (
+                                <button type="button" className="profile-empty profile-empty--action" onClick={openEditor}>
+                                    <Icon name="plus" size={15} /> {T.aboutEmpty}
+                                </button>
+                            )}
+                        </section>
+                    )}
                 </div>
 
                 <aside className="profile-side">
-                    <section className="profile-card">
-                        <h3 className="profile-card__title">Контакты</h3>
-                        {!extras ? (
-                            <SkeletonRegion><Skeleton height={40} /><Skeleton height={40} /><Skeleton height={40} /></SkeletonRegion>
-                        ) : (
-                            <div className="profile-contacts">
-                                <ContactRow icon="inbox" label="Email" value={displayEmail} href={displayEmail ? `mailto:${displayEmail}` : undefined} />
-                                <ContactRow icon="messageSquare" label="Telegram" value={extras.telegram} href={extras.telegram ? `https://t.me/${extras.telegram.slice(1)}` : undefined} />
-                                <ContactRow icon="user" label="Телефон" value={extras.phone} />
-                            </div>
-                        )}
-                    </section>
+                    {loadState !== 'error' && (
+                        <section className="profile-card" aria-labelledby="profile-contacts-title">
+                            <h3 id="profile-contacts-title" className="profile-card__title">{T.contactsTitle}</h3>
+                            {loadState === 'loading' || !profile ? (
+                                <SkeletonRegion label={T.contactsLoading}>
+                                    {/* Три строки контактов в их собственной колонке: высота карточки не меняется после ответа */}
+                                    <div className="profile-contacts">{[0, 1, 2].map(i => <Skeleton key={i} height={35.5} />)}</div>
+                                </SkeletonRegion>
+                            ) : (
+                                <div className="profile-contacts">
+                                    <ContactRow icon="inbox" label={T.email} value={profile.email} href={profile.email ? `mailto:${profile.email}` : undefined} />
+                                    <ContactRow
+                                        icon="messageSquare"
+                                        label={T.telegram}
+                                        value={telegram ? `@${telegram}` : ''}
+                                        href={telegram ? `https://t.me/${encodeURIComponent(telegram)}` : undefined}
+                                        external
+                                    />
+                                    <ContactRow
+                                        icon="user"
+                                        label={T.phone}
+                                        value={phone}
+                                        href={profile.phone ? `tel:${profile.phone}` : undefined}
+                                    />
+                                </div>
+                            )}
+                        </section>
+                    )}
 
-                    <section className="profile-card">
-                        <h3 className="profile-card__title">Безопасность</h3>
+                    <section className="profile-card" aria-labelledby="profile-security-title">
+                        <h3 id="profile-security-title" className="profile-card__title">{T.securityTitle}</h3>
                         <div className="profile-security">
                             <div className="profile-security__row">
                                 <Icon name="shield" size={16} />
-                                <span>Пароль</span>
-                                <button className="profile-btn profile-btn--text" onClick={() => navigate('/change-password')}>
-                                    Сменить
+                                <span>{T.password}</span>
+                                <button type="button" className="profile-btn profile-btn--text" onClick={() => navigate('/change-password')}>
+                                    {T.changePassword}
                                 </button>
                             </div>
                         </div>
@@ -334,22 +404,24 @@ const ProfilePage: React.FC = () => {
                 </aside>
             </div>
 
-            {editing && extras && (
+            {editing && profile && (
                 <ProfileEditModal
-                    fullName={displayName}
-                    email={displayEmail}
+                    profile={profile}
                     initials={initials}
-                    extras={extras}
+                    avatarUrl={avatarUrl}
                     onClose={closeEditor}
-                    onSave={handleSave}
+                    onSaved={handleSaved}
+                    onAvatarChanged={handleAvatarChanged}
                 />
             )}
 
-            {toast && (
-                <div className="profile-toast" role="status">
-                    <Icon name="check" size={16} /> {toast}
-                </div>
-            )}
+            <div className="profile-toast-region" aria-live="polite">
+                {toast && (
+                    <div className="profile-toast" role="status">
+                        <Icon name="check" size={16} /> {toast}
+                    </div>
+                )}
+            </div>
         </div>
     );
 };

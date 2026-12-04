@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р—Р°РїСЂРѕСЃ РІРµРґРѕРјРѕСЃС‚Рё РґР»СЏ РїСЂРµРїРѕРґР°РІР°С‚РµР»СЏ
+/// Запрос ведомости для преподавателя
 /// </summary>
 public sealed record GetTeacherGradebookRequest
 {

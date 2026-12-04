@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р’РµРґРѕРјРѕСЃС‚СЊ С‚РµРєСѓС‰РµРіРѕ СЃС‚СѓРґРµРЅС‚Р°
+/// Ведомость текущего студента
 /// </summary>
 public sealed record GetMyGradebookResponse
 {

@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import axiosInstance from './axiosInstance';
+import { SessionExpiredError } from '../features/auth/session';
 import { API, server } from '../test/mocks/server';
 import { setSession, tokenFor } from '../test/helpers/session';
+
+// Вход с возвратом на исходный экран и объяснением, почему нужно войти снова.
+const EXPIRED_LOGIN = '/login?next=%2Flabs%2F7%3Ftab%3Dreport&reason=session_expired';
 
 describe('axiosInstance', () => {
     it.each([false, true])('sets authorization only for an active session: %s', async authenticated => {
@@ -43,7 +47,7 @@ describe('session lifecycle', () => {
     it('clears authentication on 401 and requests a login redirect', async () => {
         setSession();
         localStorage.setItem('theme', 'dark');
-        const location = { href: '/private' };
+        const location = { href: '/labs/7?tab=report', pathname: '/labs/7', search: '?tab=report', hash: '' };
         const originalWindow = window;
         vi.stubGlobal('window', new Proxy(originalWindow, {
             get(target, key) { return key === 'location' ? location : Reflect.get(target, key); },
@@ -53,7 +57,7 @@ describe('session lifecycle', () => {
             http.post(`${API}/public/auth/refresh`, () => new HttpResponse(null, { status: 401 })),
         );
         await expect(axiosInstance.get('/test-resource')).rejects.toThrow('Сессия истекла');
-        expect(location.href).toBe('/login');
+        expect(location.href).toBe(EXPIRED_LOGIN);
         for (const key of ['token', 'expiresAt', 'user_role', 'user_name']) {
             expect(localStorage.getItem(key)).toBeNull();
         }
@@ -138,7 +142,7 @@ it('does not restore credentials when logout happens during refresh', async () =
 
 it('stops after one retry when the refreshed token is also rejected', async () => {
     setSession();
-    const location = { href: '/private' };
+    const location = { href: '/labs/7?tab=report', pathname: '/labs/7', search: '?tab=report', hash: '' };
     const originalWindow = window;
     vi.stubGlobal('window', new Proxy(originalWindow, {
         get(target, key) { return key === 'location' ? location : Reflect.get(target, key); },
@@ -153,6 +157,26 @@ it('stops after one retry when the refreshed token is also rejected', async () =
     );
     await expect(axiosInstance.get('/test-resource')).rejects.toMatchObject({ response: { status: 401 } });
     expect(refreshes).toBe(1);
-    expect(location.href).toBe('/login');
+    expect(location.href).toBe(EXPIRED_LOGIN);
+    expect(localStorage.getItem('token')).toBeNull();
+});
+
+it('redirects to login with a return path when an expired session cannot be refreshed before a request', async () => {
+    setSession();
+    localStorage.setItem('expiresAt', '2000-01-01');
+    const location = { href: '/labs/7?tab=report', pathname: '/labs/7', search: '?tab=report', hash: '' };
+    const originalWindow = window;
+    vi.stubGlobal('window', new Proxy(originalWindow, {
+        get(target, key) { return key === 'location' ? location : Reflect.get(target, key); },
+    }));
+    let resourceCalls = 0;
+    server.use(
+        http.post(`${API}/public/auth/refresh`, () => HttpResponse.json(
+            { code: 'auth.session_expired', message: 'Сессия истекла. Войдите снова' }, { status: 401 })),
+        http.get(`${API}/test-resource`, () => { resourceCalls++; return HttpResponse.json({}); }),
+    );
+    await expect(axiosInstance.get('/test-resource')).rejects.toBeInstanceOf(SessionExpiredError);
+    expect(location.href).toBe(EXPIRED_LOGIN);
+    expect(resourceCalls).toBe(0);
     expect(localStorage.getItem('token')).toBeNull();
 });

@@ -549,3 +549,158 @@
     color: #D1D5DB;
 }
 
+
+/* ── Макет m07: вкладки ролей, фильтры в адресе, действия строки в меню «⋯» ── */
+.users-page { max-width: 1240px; }
+
+.users-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.users-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.users-tabs {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid #2A3441;
+    border-radius: 14px;
+    background: #111827;
+}
+
+.users-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #A3AEC2;
+    font: 500 14px var(--font-body);
+    cursor: pointer;
+}
+
+.users-tab[aria-pressed='true'] { background: #1F2A3A; color: #F1F5F9; }
+.users-tab__count { color: #60A5FA; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.users-tab:focus-visible,
+.users-btn-primary:focus-visible,
+.users-btn-secondary:focus-visible,
+.users-search:focus-visible {
+    outline: 2px solid #1D9BF0;
+    outline-offset: 2px;
+}
+
+.users-toolbar__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.users-toolbar__actions .users-btn-primary,
+.users-toolbar__actions .users-btn-secondary { min-height: 40px; padding: 0 18px; border-radius: 12px; }
+
+.users-btn-link {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+}
+
+.users-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.users-search-field { flex: 0 1 340px; }
+
+.users-filters .users-search { max-width: none; min-height: 44px; margin: 0; font-size: 15px; }
+
+.users-group-filter { flex: 0 0 220px; }
+
+.users-notice {
+    margin: 0 0 12px;
+    padding: 10px 14px;
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    border-radius: 10px;
+    background: rgba(34, 197, 94, 0.1);
+    color: #86EFAC;
+    font-size: 14px;
+}
+
+.users-error-banner { margin-bottom: 12px; }
+
+/* Меню строки не должно обрезаться карточкой таблицы */
+.users-table-card--menu { overflow: visible; }
+.users-table--m07 thead th:first-child { border-top-left-radius: 12px; }
+.users-table--m07 thead th:last-child { border-top-right-radius: 12px; }
+
+.users-table--m07 td { vertical-align: middle; }
+
+.users-person__name { display: block; color: #F1F5F9; font-weight: 500; }
+.users-person__email { display: block; margin-top: 2px; color: #8A94A6; font-size: 13px; overflow-wrap: anywhere; }
+
+.users-groups { color: #CBD5E1; }
+
+.users-state { font-size: 13px; color: #8A94A6; }
+
+.users-state--blocked,
+.users-state--pending {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-weight: 600;
+}
+
+.users-state--blocked { background: rgba(239, 68, 68, 0.14); color: #FCA5A5; }
+.users-state--pending { background: rgba(245, 158, 11, 0.14); color: #FCD34D; }
+
+.users-row-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+
+.users-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 32px 16px;
+    color: #A3AEC2;
+    text-align: center;
+}
+
+.users-empty p { margin: 0; }
+
+.users-pagination { justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.users-pagination-nav { display: flex; align-items: center; gap: 8px; }
+
+@media (max-width: 767.98px) {
+    .users-page { padding: 16px; }
+    .users-toolbar__actions { width: 100%; }
+    .users-toolbar__actions > * { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+    .users-tabs { width: 100%; }
+    .users-tab { flex: 1 1 auto; justify-content: center; min-height: 44px; padding: 0 10px; }
+    .users-search-field, .users-group-filter { flex: 1 1 100%; }
+    .users-filters .users-search { font-size: 16px; }
+
+    /* Таблица превращается в карточки: подписи колонок не нужны, главное — имя, роль и действия */
+    .users-table--m07 thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .users-table--m07, .users-table--m07 tbody, .users-table--m07 tr, .users-table--m07 td { display: block; width: 100%; }
+    .users-table--m07 tr { position: relative; padding: 12px 14px; border-bottom: 1px solid #374151; }
+    .users-table--m07 td { padding: 2px 0; border: 0; box-sizing: border-box; }
+    .users-table--m07 td:nth-child(2), .users-table--m07 td:nth-child(3), .users-table--m07 td:nth-child(4) {
+        display: inline-block; width: auto; margin-right: 10px; margin-top: 6px;
+    }
+    .users-table--m07 .users-row-actions { justify-content: flex-start; margin-top: 10px; }
+    .users-table--m07 .users-row-actions .users-btn-secondary { min-height: 44px; }
+}

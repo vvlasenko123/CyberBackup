@@ -1,11 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import './CalendarPage.css';
+import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
+import { ConfirmDialog } from '../../components/Dialog/ConfirmDialog';
+import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
+import { useApiResource } from '../../hooks/useApiResource';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { MobileCalendar } from './MobileCalendar';
 import { DesktopCalendar } from './DesktopCalendar';
-
-type EventType = 0 | 1 | 2 | 3 | 4;
+import { CALENDAR_TEXT, EVENT_TYPE_COLORS, EVENT_TYPE_LABELS, type EventType } from './calendarMeta';
+import { CalendarHeader, CalendarLayout, CalendarLegend, NearestDeadlineSkeleton } from './CalendarSkeleton';
+import { NearestDeadline } from './NearestDeadline';
 
 export interface CalendarEvent {
     id: string;
@@ -18,23 +24,31 @@ export interface CalendarEvent {
     notifyAtUtc?: string;
     createdAtUtc: string;
     updatedAtUtc: string;
+    /** Есть только у сроков сдачи (С11): запись не событие, а срок работы, ведёт на её карточку */
+    laboratoryId?: string;
 }
 
-const EVENT_TYPE_LABELS: Record<EventType, string> = {
-    0: 'Лекция',
-    1: 'Вебинар',
-    2: 'Экзамен',
-    3: 'Лабораторная',
-    4: 'Другое',
-};
+/** Срок сдачи работы из GET /calendar/deadlines */
+export interface LabDeadline {
+    laboratoryId: string;
+    title: string;
+    block: string;
+    deadlineAtUtc: string;
+}
 
-const EVENT_TYPE_COLORS: Record<EventType, string> = {
-    0: '#027ef2', // Лекция — синий
-    1: '#22c55e', // Вебинар — зелёный
-    2: '#ef4444', // Экзамен — красный
-    3: '#f97316', // Лабораторная — оранжевый
-    4: '#8b5cf6', // Другое — фиолетовый
-};
+/** Срок показывается в сетке как запись календаря без автора: её нельзя удалить, она ведёт на работу. */
+const deadlineEvent = (deadline: LabDeadline): CalendarEvent => ({
+    id: `deadline-${deadline.laboratoryId}`,
+    userId: '',
+    title: deadline.title,
+    eventType: 3,
+    status: 0,
+    startsAtUtc: deadline.deadlineAtUtc,
+    endsAtUtc: deadline.deadlineAtUtc,
+    createdAtUtc: deadline.deadlineAtUtc,
+    updatedAtUtc: deadline.deadlineAtUtc,
+    laboratoryId: deadline.laboratoryId,
+});
 
 const toLocalInput = (d: Date) => {
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -48,8 +62,24 @@ export const CalendarPage: React.FC = () => {
     const canCreate = role === 'admin' || role === 'teacher';
     const isAdmin = role === 'admin';
 
-    const [events, setEvents] = useState<CalendarEvent[]>([]);
-    const [loading, setLoading] = useState(true);
+    // Удалённые на месте события скрываются до следующей загрузки списка
+    const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set());
+    const request = useApiResource<CalendarEvent[]>('/public/calendar/events', CALENDAR_TEXT.loadError);
+    // Сроки — отдельный запрос: если он не удался, события всё равно видны (частичная загрузка)
+    const deadlines = useApiResource<LabDeadline[]>('/public/calendar/deadlines', CALENDAR_TEXT.deadlinesError);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const onlyDeadlines = searchParams.get('only') === 'deadlines';
+    const toggleDeadlines = () => {
+        const next = new URLSearchParams(searchParams);
+        if (onlyDeadlines) next.delete('only'); else next.set('only', 'deadlines');
+        setSearchParams(next, { replace: true });
+    };
+    const loading = request.loading || deadlines.loading;
+    const events = useMemo(() => {
+        const own = onlyDeadlines ? [] : (request.data ?? []).filter(event => !removedIds.has(event.id));
+        return [...(deadlines.data ?? []).map(deadlineEvent), ...own];
+    }, [request.data, deadlines.data, removedIds, onlyDeadlines]);
+    const canDelete = (event: CalendarEvent) => !event.laboratoryId && (isAdmin || (canCreate && event.userId === currentUserId));
     const [showModal, setShowModal] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
@@ -60,22 +90,6 @@ export const CalendarPage: React.FC = () => {
         endsAtUtc: '',
         notifyAtUtc: '',
     });
-
-    useEffect(() => {
-        fetchEvents();
-    }, []);
-
-    const fetchEvents = async () => {
-        try {
-            setLoading(true);
-            const res = await axiosInstance.get<CalendarEvent[]>('/public/calendar/events');
-            setEvents(res.data);
-        } catch {
-            // ignore
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const openModal = (date?: Date) => {
         const now = date ?? new Date();
@@ -91,14 +105,30 @@ export const CalendarPage: React.FC = () => {
         setShowModal(true);
     };
 
-    const handleDeleteEvent = async (id: string, e: React.MouseEvent) => {
+    // Удаление — через общий Dialog (А7); сбой больше не теряется молча
+    const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<ApiErrorInfo | null>(null);
+    const pendingEvent = events.find(event => event.id === pendingDeleteId) ?? null;
+
+    const handleDeleteEvent = (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        if (!confirm('Удалить это событие?')) return;
+        setDeleteError(null);
+        setPendingDeleteId(id);
+    };
+
+    const confirmDeleteEvent = async () => {
+        if (!pendingDeleteId || deleting) return;
+        setDeleting(true);
+        setDeleteError(null);
         try {
-            await axiosInstance.delete(`/public/calendar/event/${id}`);
-            setEvents(prev => prev.filter(ev => ev.id !== id));
-        } catch {
-            // ignore
+            await axiosInstance.delete(`/public/calendar/event/${pendingDeleteId}`);
+            setRemovedIds(prev => new Set(prev).add(pendingDeleteId));
+            setPendingDeleteId(null);
+        } catch (err) {
+            setDeleteError(parseApiError(err, { fallback: 'Не удалось удалить событие. Проверьте соединение и попробуйте снова.' }));
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -114,7 +144,7 @@ export const CalendarPage: React.FC = () => {
                 endsAtUtc: new Date(form.endsAtUtc).toISOString(),
                 ...(form.notifyAtUtc && { notifyAtUtc: new Date(form.notifyAtUtc).toISOString() }),
             });
-            await fetchEvents();
+            request.reload();
             setShowModal(false);
         } catch (err: any) {
             setFormError(err?.response?.data?.message || 'Не удалось создать событие');
@@ -125,34 +155,21 @@ export const CalendarPage: React.FC = () => {
 
     return (
         <div className={`cal-page${!isDesktop ? ' cal-page--mobile' : ''}`}>
-            <div className="cal-page__header">
-                <h2 className="cal-page__title">Расписание</h2>
-                {canCreate && (
-                    <button className="cal-page__add-btn" onClick={() => openModal()}>
-                        + Добавить событие
-                    </button>
-                )}
-            </div>
+            <CalendarHeader canCreate={canCreate} onCreate={() => openModal()} />
+            <CalendarLegend onlyDeadlines={onlyDeadlines} onToggleDeadlines={toggleDeadlines} />
+            <ErrorBanner className="cal-error-banner" error={request.error} onRetry={request.reload} />
+            <ErrorBanner className="cal-error-banner" error={deadlines.error} onRetry={deadlines.reload} />
 
-            {/* Legend */}
-            <div className="cal-legend">
-                {(Object.entries(EVENT_TYPE_LABELS) as [string, string][]).map(([key, label]) => (
-                    <span key={key} className="cal-legend__item">
-                        <span
-                            className="cal-legend__dot"
-                            style={{ background: EVENT_TYPE_COLORS[Number(key) as EventType] }}
-                        />
-                        {label}
-                    </span>
-                ))}
-            </div>
+            <CalendarLayout aside={deadlines.loading && !deadlines.data
+                ? <NearestDeadlineSkeleton />
+                : <NearestDeadline deadlines={deadlines.data ?? []} />}>
 
             {!isDesktop ? (
                 <MobileCalendar
                     events={events}
                     loading={loading}
                     canCreate={canCreate}
-                    canDelete={event => isAdmin || (canCreate && event.userId === currentUserId)}
+                    canDelete={canDelete}
                     onCreate={openModal}
                     onDelete={handleDeleteEvent}
                     labels={EVENT_TYPE_LABELS}
@@ -162,10 +179,18 @@ export const CalendarPage: React.FC = () => {
                 <DesktopCalendar
                     events={events}
                     loading={loading}
-                    canDelete={event => isAdmin || (canCreate && event.userId === currentUserId)}
+                    canDelete={canDelete}
                     onDelete={handleDeleteEvent}
                     colors={EVENT_TYPE_COLORS}
                 />
+            )}
+            </CalendarLayout>
+
+            {pendingEvent && (
+                <ConfirmDialog title="Удалить событие?" danger busy={deleting} error={deleteError}
+                    description={`«${pendingEvent.title}» исчезнет из календаря у всех, кто его видит.`}
+                    confirmLabel="Удалить" busyLabel="Удаляем…"
+                    onConfirm={() => void confirmDeleteEvent()} onCancel={() => setPendingDeleteId(null)} />
             )}
 
             {showModal && (

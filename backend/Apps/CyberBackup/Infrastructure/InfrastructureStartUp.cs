@@ -1,14 +1,19 @@
 ﻿using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.Avatars.Contracts;
+using Application.Abstractions.Services.Analytics.Contracts;
 using Application.Abstractions.Services.Calendar;
 using Application.Abstractions.Services.Calendar.Contracts;
+using Application.Abstractions.Services.Forum.Contracts;
 using Application.Abstractions.Services.Groups.Contracts;
+using Application.Abstractions.Services.Laboratories;
 using Application.Abstractions.Services.Laboratories.Contracts;
+using Application.Abstractions.Services.Laboratories.GradebookExport;
 using Application.Abstractions.Services.Posts.Contracts;
 using Application.Abstractions.Services.Questions.Contracts;
 using Domain.Repositories;
 using Infrastructure.Mail;
 using Application.Abstractions.Services.Mail;
+using Application.Abstractions.Services.Auth;
 using Infrastructure.Auth.Options;
 using Infrastructure.Auth.Services;
 using Infrastructure.Database.Migrations.Contracts;
@@ -35,11 +40,17 @@ public static class InfrastructureStartUp
         #region options
         services.AddOptions<SmtpOptions>().BindConfigurationOptions();
         services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddOptions<EmailOutboxOptions>().BindConfigurationOptions();
+        services.AddOptions<AccountEmailOptions>().BindConfigurationOptions();
+        services.AddOptions<AuthHousekeepingOptions>().BindConfigurationOptions();
         services.AddOptions<JwtOptions>().BindConfigurationOptions();
         services.AddOptions<RefreshTokenOptions>().BindConfigurationOptions();
         services.AddOptions<AuthTokenOptions>().BindConfigurationOptions();
         services.AddOptions<PasswordHashOptions>().BindConfigurationOptions();
         services.AddOptions<SuperAdminOptions>().BindConfigurationOptions();
+        services.AddOptions<FlagAttemptOptions>().BindConfigurationOptions();
+        services.AddOptions<PersonalFlagOptions>().BindConfigurationOptions();
+        services.AddOptions<GradebookExportOptions>().BindConfigurationOptions();
         #endregion
 
         #region migrations
@@ -64,6 +75,25 @@ public static class InfrastructureStartUp
         services.AddTransient<IDatabaseMigration, AddLaboratoryGroups_202610310001>();
         services.AddTransient<IDatabaseMigration, AddLaboratoryReadIndexes_202611140001>();
         services.AddTransient<IDatabaseMigration, AddLoginAttempts_202611210001>();
+        services.AddTransient<IDatabaseMigration, AddAboutToUsers_202611300015>();
+        services.AddTransient<IDatabaseMigration, AddActiveRefreshTokensIndex_202612010601>();
+        services.AddTransient<IDatabaseMigration, AddFlagAttemptWindowIndex_202611301901>();
+        services.AddTransient<IDatabaseMigration, AddPersonalFlags_202612011801>();
+        services.AddTransient<IDatabaseMigration, AddEmailConfirmationToUsers_202612012001>();
+        services.AddTransient<IDatabaseMigration, CreateUserActionTokens_202612012002>();
+        services.AddTransient<IDatabaseMigration, CreateEmailOutbox_202612012003>();
+        services.AddTransient<IDatabaseMigration, CreateRateLimitCounters_202612012004>();
+        services.AddTransient<IDatabaseMigration, AddRefreshTokenExpiryIndex_202612012005>();
+        services.AddTransient<IDatabaseMigration, AddGroupAnalyticsIndexes_202612012201>();
+        services.AddTransient<IDatabaseMigration, CreateForum_202612012301>();
+        services.AddTransient<IDatabaseMigration, AddForumTitleSearchIndex_202612012302>();
+        services.AddTransient<IDatabaseMigration, AddLaboratoryCopyAndArchive_202612022101>();
+        services.AddTransient<IDatabaseMigration, AddQuestionMessageRequests_202612022201>();
+        services.AddTransient<IDatabaseMigration, AddUserGroupsUniqueMembership_202612030101>();
+        services.AddTransient<IDatabaseMigration, AddListPagingIndexes_202612030102>();
+        services.AddTransient<IDatabaseMigration, AddNotificationAndReportQueueIndexes_202612030103>();
+        services.AddTransient<IDatabaseMigration, AddQuestionLaboratoryId_202612041201>();
+        services.AddTransient<IDatabaseMigration, AddLaboratoryDeadlineIndex_202612041202>();
         #endregion
 
         #region repositories
@@ -73,12 +103,19 @@ public static class InfrastructureStartUp
         services.AddScoped<ICalendarEventRepository, CalendarEventRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<ILaboratoryRepository, LaboratoryRepository>();
+        services.AddScoped<ILaboratoryLifecycleRepository, LaboratoryLifecycleRepository>();
         services.AddScoped<ILaboratoryReportFileStorage, LaboratoryReportFileStorage>();
         services.AddScoped<IGroupRepository, GroupRepository>();
+        services.AddScoped<IGroupAnalyticsRepository, GroupAnalyticsRepository>();
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IQuestionRepository, QuestionRepository>();
         services.AddScoped<IQuestionAttachmentStorage, QuestionAttachmentStorage>();
         services.AddScoped<IUserAvatarStorage, UserAvatarStorage>();
+        services.AddScoped<IUserActionTokenRepository, UserActionTokenRepository>();
+        services.AddScoped<IEmailOutboxRepository, EmailOutboxRepository>();
+        services.AddScoped<IRateLimitCounterRepository, RateLimitCounterRepository>();
+        services.AddScoped<IAuthHousekeepingRepository, AuthHousekeepingRepository>();
+        services.AddScoped<IForumRepository, ForumRepository>();
         #endregion
 
         #region auth
@@ -87,6 +124,11 @@ public static class InfrastructureStartUp
         services.AddScoped<IJwtService, JwtService>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddSingleton<IAuthTokenDefaultsService, AuthTokenDefaultsService>();
+        #endregion
+
+        #region mail
+        services.AddHostedService<EmailOutboxWorker>();
+        services.AddHostedService<AuthHousekeepingWorker>();
         #endregion
 
         #region seeds

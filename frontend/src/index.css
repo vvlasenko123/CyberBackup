@@ -1,8 +1,31 @@
-@import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+/* Шрифты Unbounded и Manrope подключаются в index.html (preconnect + stylesheet, font-display: swap),
+   а не через @import: так их загрузка не ждёт этот CSS. */
 
 :root {
   --font-heading: 'Unbounded', 'Manrope', -apple-system, sans-serif;
   --font-body: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Состояния ошибок (CB-9): текст, акцент кода ошибки, фон и рамка баннера */
+  --danger-text: #FCA5A5;
+  --danger: #EF4444;
+  --danger-surface: rgba(239, 68, 68, 0.08);
+  --danger-border: rgba(239, 68, 68, 0.35);
+  --link: #4EA1FF;
+  --page-bg: #0F1720;
+  /* Мобильный UI Kit (CB-23, макет 128): карточки, рамки, приглушённый текст, акцент и основная кнопка
+     (#0B72E0 — белый текст с контрастом 4,7:1), статусы «готово / правки / просрочено» */
+  --mobile-surface: #1A222C;
+  --mobile-card: #1F2630;
+  --mobile-border: #2A3441;
+  --mobile-muted: #8A94A6;
+  --mobile-accent: #2F8FFF;
+  --mobile-primary: #0B72E0;
+  --mobile-primary-hover: #0A64C4;
+  --mobile-success: #86EFAC;
+  --mobile-success-surface: rgba(34, 197, 94, 0.14);
+  --mobile-warning: #FBBF77;
+  --mobile-warning-surface: rgba(245, 158, 11, 0.16);
+  --mobile-info-surface: rgba(47, 143, 255, 0.16);
+  --mobile-action-height: 76px;
 }
 
 body {

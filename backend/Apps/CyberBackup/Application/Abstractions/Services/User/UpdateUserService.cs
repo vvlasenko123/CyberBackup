@@ -1,4 +1,5 @@
 using Infrastructure.Exceptions;
+using Application.Abstractions.Services.Auth;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.User.Contracts;
 using Application.DTO.User;
@@ -13,11 +14,17 @@ public sealed class UpdateUserService : IUpdateUserService
 {
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHashService _passwordHashService;
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
+    private readonly IEmailConfirmationService _emailConfirmation;
 
     public UpdateUserService(
         IUserRepository userRepository,
-        IPasswordHashService passwordHashService)
+        IPasswordHashService passwordHashService,
+        IRefreshTokenRepository refreshTokenRepository,
+        IEmailConfirmationService emailConfirmation)
     {
+        _emailConfirmation = emailConfirmation;
+        _refreshTokenRepository = refreshTokenRepository;
         _userRepository = userRepository;
         _passwordHashService = passwordHashService;
     }
@@ -53,9 +60,11 @@ public sealed class UpdateUserService : IUpdateUserService
         }
 
         var password = user.Password;
+        var passwordReset = false;
 
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
+            passwordReset = true;
             var passwordHash = _passwordHashService.Hash(request.Password);
             password = new PasswordHash(passwordHash);
         }
@@ -75,8 +84,25 @@ public sealed class UpdateUserService : IUpdateUserService
             avatarUpdatedAt: user.AvatarUpdatedAt,
             phone: user.Phone,
             telegram: user.Telegram,
-            vk: user.Vk);
+            vk: user.Vk,
+            about: user.About);
 
         await _userRepository.UpdateUserAsync(updatedUser, cancellationToken);
+
+        // Новый адрес подтверждается письмом на него (CB-20); репозиторий уже снял подтверждение прежнего
+        if (!string.Equals(user.Email.Value, email.Value, StringComparison.OrdinalIgnoreCase))
+        {
+            await _emailConfirmation.TrySendAsync(user.Id, cancellationToken);
+        }
+
+        // Блокировка и сброс пароля администратором завершают все сессии пользователя
+        if (!request.IsActive || passwordReset)
+        {
+            await _refreshTokenRepository.RevokeAllForUserAsync(
+                user.Id,
+                DateTimeOffset.UtcNow,
+                null,
+                cancellationToken);
+        }
     }
 }

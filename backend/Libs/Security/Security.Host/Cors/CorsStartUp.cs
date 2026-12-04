@@ -13,6 +13,12 @@ namespace Security.Host.Cors;
 public static class CorsStartUp
 {
     /// <summary>
+    /// Заголовки ответа, которые браузер отдаёт скрипту с другого источника. <c>Date</c> нужен клиенту, чтобы считать
+    /// сроки по часам сервера, а не устройства (С6)
+    /// </summary>
+    public static readonly string[] ExposedHeaders = ["Date"];
+
+    /// <summary>
     /// Регистрирует политику CORS с разрешенными адресами
     /// </summary>
     public static void AddCyberCors(this IServiceCollection services)
@@ -34,6 +40,7 @@ public static class CorsStartUp
                     .SetIsOriginAllowed(_ => true)
                     .AllowAnyMethod()
                     .AllowAnyHeader()
+                    .WithExposedHeaders(ExposedHeaders)
                     .AllowCredentials();
             });
         });
@@ -55,6 +62,7 @@ public static class CorsStartUp
                 .WithOrigins(settings.Origins!)
                 .AllowAnyHeader()
                 .AllowAnyMethod()
+                .WithExposedHeaders(ExposedHeaders)
                 .AllowCredentials();
         });
     }

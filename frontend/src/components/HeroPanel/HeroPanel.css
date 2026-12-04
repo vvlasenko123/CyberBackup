@@ -1,0 +1,112 @@
+/* «Геройская» панель редизайна: синий градиент и сетка тонкими линиями 44 px (фирменный приём входа).
+   Одна на экран — только для главного блока. */
+.hero-panel {
+    position: relative;
+    overflow: hidden;
+    border-radius: 22px;
+    padding: 26px 28px;
+    color: #fff;
+    background:
+        radial-gradient(75% 75% at 18% 12%, rgba(29, 155, 240, 0.45) 0%, transparent 55%),
+        radial-gradient(65% 80% at 88% 90%, rgba(102, 110, 234, 0.4) 0%, transparent 60%),
+        linear-gradient(135deg, #243089 0%, #221fc7 40%, #1a2566 78%, #141d52 100%);
+    isolation: isolate;
+}
+
+.hero-panel::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask-image: radial-gradient(130% 130% at 25% 10%, #000 50%, transparent 100%);
+    mask-image: radial-gradient(130% 130% at 25% 10%, #000 50%, transparent 100%);
+}
+
+.hero-panel__kicker {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.hero-panel__title {
+    margin: 6px 0 4px;
+    font-family: var(--font-heading);
+    font-weight: 600;
+    font-size: 28px;
+    line-height: 1.2;
+    color: #fff;
+}
+
+.hero-panel__sub {
+    margin: 0;
+    max-width: 640px;
+    font-size: 15px;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.82);
+}
+
+/* Полупрозрачная карточка внутри панели */
+.hero-panel__glass {
+    background: rgba(10, 14, 40, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
+    padding: 16px 18px;
+}
+
+/* Главная кнопка панели: белая на градиенте (контраст текста #1a2566 на белом — 13:1) */
+.hero-panel__primary {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 22px;
+    border: 0;
+    border-radius: 14px;
+    background: #fff;
+    color: #1a2566;
+    font: 600 15px var(--font-body);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.hero-panel__primary:hover { background: #E8EEFF; }
+
+.hero-panel__secondary {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font: 600 13px var(--font-body);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.hero-panel__secondary:hover { background: rgba(255, 255, 255, 0.2); }
+
+.hero-panel a:focus-visible,
+.hero-panel button:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
+}
+
+@media (max-width: 767.98px) {
+    .hero-panel { padding: 20px 18px; border-radius: 20px; }
+    .hero-panel__title { font-size: 22px; }
+    .hero-panel__sub { font-size: 14px; }
+    .hero-panel__primary { width: 100%; min-height: 48px; }
+}

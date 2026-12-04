@@ -154,6 +154,7 @@ internal sealed class FakeUserRepository : IUserRepository
         Domain.User.ValueObjects.PhoneNumber? phone,
         string? telegram,
         string? vk,
+        string? about,
         DateTimeOffset updatedAt,
         CancellationToken cancellationToken)
     {
@@ -164,9 +165,17 @@ internal sealed class FakeUserRepository : IUserRepository
                 return Task.FromResult(false);
             }
 
-            _users[userId] = row with { Phone = phone, Telegram = telegram, Vk = vk };
+            _users[userId] = row with { Phone = phone, Telegram = telegram, Vk = vk, About = about };
 
             return Task.FromResult(true);
+        }
+    }
+
+    public string? AboutOf(Guid id)
+    {
+        lock (_gate)
+        {
+            return _users[id].About;
         }
     }
 
@@ -208,7 +217,8 @@ internal sealed class FakeUserRepository : IUserRepository
                 avatarUpdatedAt: row.UpdatedAt,
                 phone: row.Phone,
                 telegram: row.Telegram,
-                vk: row.Vk));
+                vk: row.Vk,
+                about: row.About));
         }
     }
 
@@ -224,18 +234,34 @@ internal sealed class FakeUserRepository : IUserRepository
     public Task ChangePasswordAsync(Guid userId, Domain.User.ValueObjects.PasswordHash passwordHash, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
+    public Task MarkEmailConfirmedAsync(Guid userId, DateTimeOffset confirmedAtUtc, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
     public Task<IReadOnlyCollection<Guid>> GetStudentIdsByTeacherAsync(Guid teacherId, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
     public Task<IReadOnlyCollection<Guid>> GetUserIdsByRolesAsync(IEnumerable<int> roles, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
+    public Task<IReadOnlyCollection<Guid>?> CreateUsersAsync(IReadOnlyCollection<UserModel> users, Guid? groupId,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<(IReadOnlyCollection<UserModel> Items, int TotalCount)> GetPageAsync(int offset, int limit,
+        string? likePattern, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<UserListPage> GetListPageAsync(UserListFilter filter, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyDictionary<string, string>> GetFullNamesByEmailsAsync(IReadOnlyCollection<string> emails,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+
     private sealed record UserRow(
         string? Path,
         DateTimeOffset? UpdatedAt,
         Domain.User.ValueObjects.PhoneNumber? Phone = null,
         string? Telegram = null,
-        string? Vk = null);
+        string? Vk = null,
+        string? About = null);
 }
 
 /// <summary>

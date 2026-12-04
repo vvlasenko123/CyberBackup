@@ -6,12 +6,17 @@ using Api.Auth;
 using Api.Controllers;
 using Api.Extensions;
 using Api.Mappings;
+using Application.Abstractions.Services.Auth;
 using Application.Abstractions.Services.Auth.Contracts;
+using Application.Abstractions.UseCases.Auth.PasswordRecovery;
+using Tests.Support;
 using Application.Abstractions.Services.Calendar;
 using Application.Abstractions.Services.Calendar.Contracts;
 using Application.Abstractions.Services.Groups.Contracts;
 using Application.Abstractions.UseCases.Auth;
 using Application.Abstractions.UseCases.Auth.Contracts;
+using Application.Abstractions.UseCases.User;
+using Application.Abstractions.UseCases.User.Contracts;
 using Application.DTO.Auth;
 using Application.Abstractions.Services.Mail;
 using Application.DTO.Groups;
@@ -52,7 +57,13 @@ internal sealed class AuthTestHost : IDisposable
     internal Mock<IUserRepository> Users { get; } = new();
     internal Mock<IRefreshTokenRepository> Tokens { get; } = new();
     internal Mock<INotificationRepository> Notifications { get; } = new();
+    /// <summary>Все выданные refresh-токены по хэшу (отозванные тоже остаются, как строки в БД).</summary>
     internal ConcurrentDictionary<string, RefreshTokenModel> Sessions { get; } = new();
+    internal ConcurrentDictionary<string, DateTimeOffset> Revoked { get; } = new();
+    internal ConcurrentDictionary<string, Guid> Rotated { get; } = new();
+    /// <summary>Токены из писем, очередь и счётчики CB-20; пользователь хоста зарегистрирован в нём</summary>
+    internal InMemoryAccountStore Accounts { get; } = new();
+    internal TestClock Clock { get; } = new();
     internal IHost Host { get; }
     internal HttpClient Client { get; }
 
@@ -64,6 +75,14 @@ internal sealed class AuthTestHost : IDisposable
         User = new UserModel(Guid.NewGuid(), new Email("user@example.com"), new FullName("Test User"),
             new PasswordHash(passwordHash.Hash(Password)), UserRole.Student, true, false, null,
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, null, null, null, null, null);
+        Accounts.AddUser(User.Email.Value, User.Id);
+        // Смена пароля по ссылке меняет пароль пользователя, которым входит LoginUseCaseManager
+        Accounts.PasswordChanged = (id, hash) => {
+            if (id != User.Id) return;
+            var u = User;
+            User = new UserModel(u.Id, u.Email, u.FullName, new PasswordHash(hash), u.Role, u.IsActive, false,
+                u.CreatedBy, u.CreatedAt, u.UpdatedAt, u.AvatarPath, u.AvatarUpdatedAt, u.Phone, u.Telegram, u.Vk);
+        };
         Users.Setup(x => x.GetByEmailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string email, CancellationToken _) => email == User.Email.Value ? User : null);
         Users.Setup(x => x.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -71,14 +90,46 @@ internal sealed class AuthTestHost : IDisposable
         Tokens.Setup(x => x.CreateRefreshTokenAsync(It.IsAny<RefreshTokenModel>(), It.IsAny<CancellationToken>()))
             .Callback((RefreshTokenModel token, CancellationToken _) => Sessions[token.TokenHash] = token)
             .Returns(Task.CompletedTask);
-        Tokens.Setup(x => x.ExtendAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
-                It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string hash, DateTimeOffset now, DateTimeOffset _, CancellationToken _) =>
-                Sessions.TryGetValue(hash, out var token) && token.IsActive(now)
-                    ? new RefreshSession(token.UserId, token.SessionId) : null);
-        Tokens.Setup(x => x.RevokeAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
-            .Callback((string hash, DateTimeOffset _, CancellationToken _) => Sessions.TryRemove(hash, out _))
+        // Семантика SQL из RefreshTokenRepository; lock заменяет блокировку строки в PostgreSQL.
+        Tokens.Setup(x => x.RotateAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<string>(),
+                It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string hash, Guid newId, string newHash, DateTimeOffset now, DateTimeOffset expires,
+                CancellationToken _) => {
+                lock (Sessions) {
+                    if (!Sessions.TryGetValue(hash, out var token) || !token.IsActive(now) || Revoked.ContainsKey(hash)
+                        || (token.UserId == User.Id && !User.IsActive)) return null;
+                    Revoked[hash] = now;
+                    Rotated[hash] = newId;
+                    Sessions[newHash] = new RefreshTokenModel(newId, token.UserId, newHash, token.SessionId, now, expires);
+                    return new RefreshSession(token.UserId, token.SessionId);
+                }
+            });
+        Tokens.Setup(x => x.FindAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string hash, DateTimeOffset now, CancellationToken _) => {
+                lock (Sessions) {
+                    return Sessions.TryGetValue(hash, out var token)
+                        ? new RefreshTokenState(token.UserId, token.SessionId, Revoked.ContainsKey(hash),
+                            Rotated.ContainsKey(hash), token.ExpiresAtUtc <= now, token.UserId == User.Id && User.IsActive)
+                        : null;
+                }
+            });
+        Tokens.Setup(x => x.RevokeSessionAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Callback((string hash, DateTimeOffset now, CancellationToken _) => {
+                lock (Sessions) {
+                    if (!Sessions.TryGetValue(hash, out var presented)) return;
+                    foreach (var (key, _) in Sessions.Where(x => x.Value.SessionId == presented.SessionId))
+                        Revoked.TryAdd(key, now);
+                }
+            })
             .Returns(Task.CompletedTask);
+        Tokens.Setup(x => x.RevokeAllForUserAsync(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(), It.IsAny<Guid?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid userId, DateTimeOffset now, Guid? except, CancellationToken _) => {
+                lock (Sessions) {
+                    return Sessions.Count(x => x.Value.UserId == userId && x.Value.SessionId != except
+                        && Revoked.TryAdd(x.Key, now));
+                }
+            });
         Notifications.Setup(x => x.GetForUserAsync(It.IsAny<Guid>(), 50, It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
         var groups = new Mock<IGroupService>();
@@ -91,7 +142,7 @@ internal sealed class AuthTestHost : IDisposable
             .ConfigureServices(services => {
                 services.AddCyberControllers();
                 services.AddControllers().AddApplicationPart(typeof(AuthController).Assembly);
-                services.AddSingleton<IMapper>(new MapperConfiguration(c => c.AddProfile<AuthMapper>()).CreateMapper());
+                services.AddSingleton<IMapper>(new MapperConfiguration(c => { c.AddProfile<AuthMapper>(); c.AddProfile<UserMapper>(); }).CreateMapper());
                 services.AddSingleton<IOptions<CyberCorsOptions>>(Options.Create(new CyberCorsOptions { Origins = ["http://localhost"] }));
                 services.AddCyberDefaultCors();
                 services.AddHealthChecks();
@@ -116,6 +167,16 @@ internal sealed class AuthTestHost : IDisposable
                 services.AddSingleton(Mock.Of<IRegisterUseCaseManager>());
                 services.AddScoped<ILoginUseCaseManager, LoginUseCaseManager>();
                 services.AddScoped<IRefreshSessionUseCaseManager, RefreshSessionUseCaseManager>();
+                services.AddScoped<IChangePasswordUseCaseManager, ChangePasswordUseCaseManager>();
+                services.AddSingleton<IUserActionTokenRepository>(Accounts);
+                services.AddSingleton<IEmailOutboxRepository>(Accounts);
+                services.AddSingleton<IRateLimitCounterRepository>(Accounts);
+                services.AddSingleton<TimeProvider>(Clock);
+                services.AddSingleton(Options.Create(new AccountEmailOptions { PublicAppUrl = "https://neolab.test" }));
+                services.AddScoped<IRequestRateLimiter, RequestRateLimiter>();
+                services.AddScoped<IEmailConfirmationService, EmailConfirmationService>();
+                services.AddScoped<IPasswordRecoveryUseCaseManager, PasswordRecoveryUseCaseManager>();
+                services.AddScoped<IEmailConfirmationUseCaseManager, EmailConfirmationUseCaseManager>();
                 configureServices?.Invoke(services);
             })
             .Configure(app => new StartUp(app.ApplicationServices.GetRequiredService<IWebHostEnvironment>(),

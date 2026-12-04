@@ -79,6 +79,11 @@ public sealed class UserModel : AggregateRoot<Guid>
     /// </summary>
     public string? Vk { get; private set; }
 
+    /// <summary>
+    /// Текст «О себе», null - не заполнено
+    /// </summary>
+    public string? About { get; private set; }
+
     public UserModel(
         Guid id,
         Email email,
@@ -94,7 +99,8 @@ public sealed class UserModel : AggregateRoot<Guid>
         DateTimeOffset? avatarUpdatedAt,
         PhoneNumber? phone,
         string? telegram,
-        string? vk) : base(id)
+        string? vk,
+        string? about = null) : base(id)
     {
         Email = email;
         FullName = fullName;
@@ -110,5 +116,6 @@ public sealed class UserModel : AggregateRoot<Guid>
         Phone = phone;
         Telegram = telegram;
         Vk = vk;
+        About = about;
     }
 }

@@ -8,6 +8,7 @@ namespace Application.DTO.Questions;
 public sealed record QuestionListItemDto
 {
     public Guid Id { get; init; }
+    public Guid? LaboratoryId { get; init; }
     public string? LaboratoryTitle { get; init; }
     public string Description { get; init; } = string.Empty;
     public QuestionStatus Status { get; init; }

@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р­Р»РµРјРµРЅС‚ СЃРїРёСЃРєР° Р»Р°Р±РѕСЂР°С‚РѕСЂРЅС‹С… РґР»СЏ РїСЂРµРїРѕРґР°РІР°С‚РµР»СЏ
+/// Элемент списка лабораторных для преподавателя
 /// </summary>
 public sealed record TeacherLaboratoryListItemDto
 {
@@ -14,6 +14,23 @@ public sealed record TeacherLaboratoryListItemDto
     public string Block { get; init; } = string.Empty;
     public int MaxPoints { get; init; }
     public bool HasFlag { get; init; }
+
+    /// <summary>
+    /// Режим флага (CB-18): при копировании персонального флага спрашивается, что делать с секретом
+    /// </summary>
+    public LaboratoryFlagMode FlagMode { get; init; }
+
+    public DateTimeOffset? DeadlineAtUtc { get; init; }
+
+    /// <summary>
+    /// Работа в архиве с этого момента; null — активна (CB-21)
+    /// </summary>
+    public DateTimeOffset? ArchivedAtUtc { get; init; }
+
+    /// <summary>
+    /// Работа скопирована из этой (CB-21)
+    /// </summary>
+    public Guid? SourceLaboratoryId { get; init; }
     public bool IsPublished { get; init; }
     public int SortOrder { get; init; }
     public DateTimeOffset CreateDateUtc { get; init; }

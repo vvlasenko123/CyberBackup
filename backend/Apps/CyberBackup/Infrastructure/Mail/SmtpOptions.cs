@@ -18,6 +18,14 @@ public sealed class SmtpOptions : IValidateOptions<SmtpOptions>
     public string FromName { get; init; } = "CyberBackup";
     public int TimeoutSeconds { get; init; } = 30;
 
+    /// <summary>
+    /// Хосты, где допустим SMTP без TLS: локальный компьютер и Mailpit из docker-compose.dev.yml (имя сервиса в сети compose)
+    /// </summary>
+    private static readonly HashSet<string> LocalRelayHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "localhost", "127.0.0.1", "::1", "mailpit"
+    };
+
     public ValidateOptionsResult Validate(string? name, SmtpOptions options)
     {
         if (!options.Enabled) return ValidateOptionsResult.Success;
@@ -32,7 +40,7 @@ public sealed class SmtpOptions : IValidateOptions<SmtpOptions>
         if (string.IsNullOrWhiteSpace(options.Username) != string.IsNullOrWhiteSpace(options.Password))
             return ValidateOptionsResult.Fail("SMTP_USERNAME и SMTP_PASSWORD должны быть заданы вместе.");
         if (options.Security == SmtpSecurity.None &&
-            (options.Host is not ("localhost" or "127.0.0.1" or "::1") || !string.IsNullOrEmpty(options.Username)))
+            (!LocalRelayHosts.Contains(options.Host) || !string.IsNullOrEmpty(options.Username)))
             return ValidateOptionsResult.Fail("SMTP без TLS разрешён только для локального тестового сервера без авторизации.");
         if (options.Host.Equals("smtp.gmail.com", StringComparison.OrdinalIgnoreCase) &&
             (string.IsNullOrWhiteSpace(options.Username) || options.FromAddress != options.Username))

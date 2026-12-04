@@ -1,0 +1,15 @@
+#!/bin/sh
+# Источник для CSP connect-src: origin API и его ws/wss-вариант (SignalR).
+# Адрес берётся из API_BASE_URL (в образе = VITE_API_BASE_URL сборки); CSP_CONNECT_SRC можно задать явно.
+# Скрипт подключается через «.» из docker-entrypoint.sh до envsubst шаблонов.
+if [ -z "${CSP_CONNECT_SRC:-}" ]; then
+  csp_api_origin=$(printf '%s' "${API_BASE_URL:-}" | sed -nE 's#^(https?://[A-Za-z0-9.-]+(:[0-9]+)?)(/.*)?$#\1#p')
+  if [ -n "$csp_api_origin" ]; then
+    CSP_CONNECT_SRC="'self' $csp_api_origin $(printf '%s' "$csp_api_origin" | sed 's#^http#ws#')"
+  else
+    # Пустой адрес API: запросы идут на тот же origin
+    CSP_CONNECT_SRC="'self'"
+  fi
+  unset csp_api_origin
+fi
+export CSP_CONNECT_SRC

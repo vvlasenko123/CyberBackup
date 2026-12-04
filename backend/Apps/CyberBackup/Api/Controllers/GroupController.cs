@@ -24,8 +24,17 @@ public sealed class GroupController : PublicController
 
     /// <summary>Получить список всех групп</summary>
     [HttpGet]
-    public async Task<IActionResult> GetGroups(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetGroups(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken cancellationToken)
     {
+        // Без page/pageSize — прежний массив, с ними — страница { items, totalCount, page, pageSize }
+        if (Application.DTO.PageQuery.From(page, pageSize) is { } pageQuery)
+        {
+            return Ok(await _groupService.GetGroupsPageAsync(pageQuery, cancellationToken));
+        }
+
         var groups = await _groupService.GetGroupsAsync(cancellationToken);
         return Ok(groups);
     }
@@ -37,6 +46,11 @@ public sealed class GroupController : PublicController
         var group = await _groupService.GetGroupDetailsAsync(groupId, cancellationToken);
         return Ok(group);
     }
+
+    /// <summary>Работы группы со сроками и долей сдавших (макет m13)</summary>
+    [HttpGet("{groupId:guid}/laboratories")]
+    public async Task<IActionResult> GetGroupLaboratories(Guid groupId, CancellationToken cancellationToken)
+        => Ok(await _groupService.GetGroupLaboratoriesAsync(groupId, cancellationToken));
 
     /// <summary>Создать группу</summary>
     [HttpPost]
@@ -69,8 +83,17 @@ public sealed class GroupController : PublicController
 
     /// <summary>Получить студентов, не состоящих ни в одной группе</summary>
     [HttpGet("ungrouped-students")]
-    public async Task<IActionResult> GetUngroupedStudents(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetUngroupedStudents(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        [FromQuery] string? search,
+        CancellationToken cancellationToken)
     {
+        if (Application.DTO.PageQuery.From(page, pageSize) is { } pageQuery)
+        {
+            return Ok(await _groupService.GetUngroupedStudentsPageAsync(pageQuery, search, cancellationToken));
+        }
+
         var students = await _groupService.GetUngroupedStudentsAsync(cancellationToken);
         return Ok(students);
     }

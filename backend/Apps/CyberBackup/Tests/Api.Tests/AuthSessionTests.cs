@@ -126,9 +126,100 @@ public sealed class AuthSessionTests : IDisposable
         var token = new JwtSecurityTokenHandler().ReadJwtToken(json.GetProperty("accessToken").GetString()!);
         Assert.Equal("teacher", token.Claims.Single(c => c.Type == "role").Value);
         Assert.Equal(oldSession.SessionId.ToString(), token.Claims.Single(c => c.Type == "sid").Value);
-        Assert.Equal(cookie, Cookie(response, "refresh_token"));
-        _app.Tokens.Verify(x => x.ExtendAsync(oldSession.TokenHash, It.IsAny<DateTimeOffset>(),
-            It.Is<DateTimeOffset>(expiry => expiry > DateTimeOffset.UtcNow.AddDays(6)), It.IsAny<CancellationToken>()), Times.Once);
+        var rotated = Cookie(response, "refresh_token");
+        Assert.NotEqual(cookie, rotated);
+        _app.Tokens.Verify(x => x.RotateAsync(oldSession.TokenHash, It.IsAny<Guid>(), It.IsAny<string>(),
+            It.IsAny<DateTimeOffset>(), It.Is<DateTimeOffset>(expiry => expiry > DateTimeOffset.UtcNow.AddDays(6)),
+            It.IsAny<CancellationToken>()), Times.Once);
+        var refresh = _app.Host.Services.GetRequiredService<IRefreshTokenService>();
+        var issued = _app.Sessions[refresh.Hash(rotated.Split('=', 2)[1])];
+        Assert.Equal(oldSession.SessionId, issued.SessionId);
+        Assert.DoesNotContain(issued.TokenHash, rotated);
+        using var next = Refresh(rotated);
+        Assert.Equal(HttpStatusCode.OK, (await _app.Client.SendAsync(next)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Reusing_a_rotated_refresh_token_revokes_all_sessions_of_the_user()
+    {
+        using var login = await Login();
+        using var otherDevice = await Login();
+        var stolen = Cookie(login, "refresh_token");
+        using var first = await _app.Client.SendAsync(Refresh(stolen));
+        var rotated = Cookie(first, "refresh_token");
+
+        using var reuse = await _app.Client.SendAsync(Refresh(stolen));
+
+        await AssertSessionExpired(reuse);
+        foreach (var cookie in new[] { rotated, Cookie(otherDevice, "refresh_token") })
+        {
+            using var response = await _app.Client.SendAsync(Refresh(cookie));
+            await AssertSessionExpired(response);
+        }
+        _app.Tokens.Verify(x => x.RevokeAllForUserAsync(_app.User.Id, It.IsAny<DateTimeOffset>(), null,
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Parallel_refresh_with_the_same_token_succeeds_only_once()
+    {
+        using var login = await Login();
+        var cookie = Cookie(login, "refresh_token");
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => _app.Client.SendAsync(Refresh(cookie))));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.OK),
+            r => Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode));
+        foreach (var response in responses) response.Dispose();
+    }
+
+    [Fact]
+    public async Task Logged_out_token_is_rejected_without_ending_other_sessions()
+    {
+        using var login = await Login();
+        using var otherDevice = await Login();
+        var cookie = Cookie(login, "refresh_token");
+        using (var logout = await _app.Client.SendAsync(Refresh(cookie, "logout")))
+            Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+
+        using var reuse = await _app.Client.SendAsync(Refresh(cookie));
+        await AssertSessionExpired(reuse);
+        using var other = await _app.Client.SendAsync(Refresh(Cookie(otherDevice, "refresh_token")));
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+    }
+
+    [Fact]
+    public async Task Password_change_ends_other_sessions_but_keeps_the_current_one()
+    {
+        using var current = await Login();
+        using var otherDevice = await Login();
+        var accessToken = (await current.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString()!;
+        using var change = new HttpRequestMessage(HttpMethod.Post, "/public/user/password/change") {
+            Content = JsonContent.Create(new { currentPassword = AuthTestHost.Password, newPassword = "New-password-456" }),
+        };
+        change.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var changed = await _app.Client.SendAsync(change);
+
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        using var other = await _app.Client.SendAsync(Refresh(Cookie(otherDevice, "refresh_token")));
+        await AssertSessionExpired(other);
+        using var same = await _app.Client.SendAsync(Refresh(Cookie(current, "refresh_token")));
+        Assert.Equal(HttpStatusCode.OK, same.StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_of_a_deactivated_account_revokes_all_its_sessions()
+    {
+        using var login = await Login();
+        using var otherDevice = await Login();
+        SetUser(UserRole.Student, active: false);
+
+        using var response = await _app.Client.SendAsync(Refresh(Cookie(login, "refresh_token")));
+
+        await AssertSessionExpired(response);
+        Assert.All(_app.Sessions.Keys, hash => Assert.True(_app.Revoked.ContainsKey(hash)));
     }
 
     [Theory]
@@ -152,7 +243,7 @@ public sealed class AuthSessionTests : IDisposable
         if (kind == "deleted") _app.Users.Setup(x => x.GetByIdAsync(_app.User.Id, It.IsAny<CancellationToken>())).ReturnsAsync((UserModel?)null);
         using var request = Refresh(cookie);
         using var response = await _app.Client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        await AssertSessionExpired(response);
         Assert.False(response.Headers.Contains("Set-Cookie"));
     }
 
@@ -170,7 +261,7 @@ public sealed class AuthSessionTests : IDisposable
             Assert.Contains(headers, x => x.StartsWith("refresh_token=;") && x.Contains("1970"));
         }
         using var refresh = Refresh(cookie);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await _app.Client.SendAsync(refresh)).StatusCode);
+        await AssertSessionExpired(await _app.Client.SendAsync(refresh));
     }
 
     private Task<HttpResponseMessage> Login() => _app.Client.PostAsJsonAsync("/public/auth/login",
@@ -186,6 +277,14 @@ public sealed class AuthSessionTests : IDisposable
         var request = new HttpRequestMessage(HttpMethod.Post, "/public/auth/" + action) { Content = JsonContent.Create(new { }) };
         if (cookie.Length > 0) request.Headers.Add("Cookie", cookie);
         return request;
+    }
+    private static async Task AssertSessionExpired(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        var error = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("auth.session_expired", error.GetProperty("code").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(error.GetProperty("message").GetString()));
     }
     private static string Cookie(HttpResponseMessage response, string name) =>
         response.Headers.GetValues("Set-Cookie").Single(x => x.StartsWith(name + "=")).Split(';')[0];

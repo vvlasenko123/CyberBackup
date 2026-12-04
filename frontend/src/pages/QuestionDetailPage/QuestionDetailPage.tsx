@@ -1,15 +1,39 @@
-import { ReportPreview } from '../../components/ReportPreview/ReportPreview';
-import { isAxiosError } from 'axios';
-import { DetailSkeleton } from '../../components/Skeleton/Skeleton';
+import { AttachmentCard } from '../../components/AttachmentCard/AttachmentCard';
+import { FileTypeIcon } from '../../components/AttachmentCard/FileTypeIcon';
+import { formatFileSize } from '../../utils/files';
+import { QuestionDetailSkeleton, QuestionsBackButton } from '../QuestionsPage/QuestionsSkeleton';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { Icon } from '../../components/Icon';
+import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
+import { parseApiError, UPLOAD_TIMEOUT_MS, type ApiErrorInfo } from '../../utils/apiError';
+import { QuestionLabCard, type QuestionLaboratory } from '../../features/questions/QuestionLabCard';
 import '../QuestionsPage/QuestionsPage.css';
 
+const DETAIL_TEXT = {
+    loadFailed: 'Не удалось загрузить вопрос',
+    sendFailed: 'Не удалось отправить сообщение',
+    closeFailed: 'Не удалось закрыть вопрос. Попробуйте ещё раз.',
+    backToList: 'К списку вопросов',
+    attachHint: 'До 5 файлов по 10 МБ: JPG, PNG, GIF, PDF, DOCX',
+    tooMany: 'Можно прикрепить до 5 файлов',
+    badFiles: (names: string[]) => `Выберите непустые JPG, PNG, GIF, PDF или DOCX до 10 МБ. Не подошли: ${names.join(', ')}`,
+    dropHere: 'Отпустите, чтобы прикрепить файлы',
+    uploading: (percent: number) => `Загрузка ${percent}%`,
+    remove: (name: string) => `Удалить ${name}`,
+} as const;
+
+/** Ограничения вложений — как на сервере (QuestionService): до 5 файлов по 10 МБ, JPG, PNG, GIF, PDF, DOCX. */
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
 const ATTACHMENT_EXTENSION = /\.(jpe?g|png|gif|pdf|docx)$/i;
+const ATTACHMENT_ACCEPT = '.jpg,.jpeg,.png,.gif,.pdf,.docx';
+
+/** Ключ идемпотентности отправки: один на черновик, повтор после сбоя идёт с тем же ключом. */
+const newIdempotencyKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
 
 const QuestionStatus = {
     Open: 0,
@@ -38,7 +62,9 @@ interface QuestionDetailDto {
     id: string;
     studentFullName: string;
     studentGroupName: string | null;
+    laboratoryId?: string | null;
     laboratoryTitle: string | null;
+    laboratory?: QuestionLaboratory | null;
     description: string;
     status: QuestionStatus;
     createdAtUtc: string;
@@ -65,45 +91,6 @@ function StatusBadge({ status }: { status: QuestionStatus }) {
 }
 
 
-function fileSize(bytes: number) {
-    return bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} КБ` : `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
-}
-
-function Attachment({ file, baseUrl }: { file: QuestionAttachmentDto; baseUrl: string }) {
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    const attachmentUrl = `${baseUrl}/attachments/${file.id}`;
-
-    async function download() {
-        setBusy(true);
-        setError('');
-        try {
-            const response = await axiosInstance.get(attachmentUrl, { responseType: 'blob' });
-            const url = URL.createObjectURL(new Blob([response.data], { type: file.contentType }));
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = file.fileName;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch {
-            setError('Не удалось загрузить вложение. Попробуйте ещё раз.');
-        } finally { setBusy(false); }
-    }
-
-    return <div className="qst-attachment">
-        <span className="qst-attachment__name">{file.fileName}</span>
-        <span className="qst-attachment__size">{fileSize(file.sizeBytes)}</span>
-        <div className="qst-attachment__actions">
-            {file.contentType.startsWith('image/') && <ReportPreview
-                url={attachmentUrl} filename={file.fileName} />}
-            <button type="button" disabled={busy} onClick={() => void download()}>{busy ? 'Загрузка…' : 'Скачать'}</button>
-        </div>
-        {error && <span role="alert" className="qst-error">{error}</span>}
-    </div>;
-}
-
 function Message({ msg, isTeacherRole, baseUrl }: { msg: QuestionReplyDto; isTeacherRole: boolean; baseUrl: string }) {
     const isMine = isTeacherRole ? msg.isFromTeacher : !msg.isFromTeacher;
     return (
@@ -111,7 +98,7 @@ function Message({ msg, isTeacherRole, baseUrl }: { msg: QuestionReplyDto; isTea
             <span className="qst-msg__name">{msg.senderFullName}</span>
             <div className="qst-msg__bubble">
                 {msg.content}
-                {msg.attachments?.map(file => <Attachment key={file.id} file={file} baseUrl={baseUrl} />)}
+                {msg.attachments?.map(file => <AttachmentCard key={file.id} file={file} url={`${baseUrl}/attachments/${file.id}`} />)}
             </div>
             <span className="qst-msg__time">{formatTime(msg.createdAtUtc)}</span>
         </div>
@@ -128,7 +115,7 @@ export default function QuestionDetailPage() {
 
     const [question, setQuestion] = useState<QuestionDetailDto | null>(null);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
+    const [error, setError] = useState<ApiErrorInfo | null>(null);
 
     const [actionsOpen, setActionsOpen] = useState(false);
     const actionsRef = useRef<HTMLDivElement>(null);
@@ -156,18 +143,21 @@ export default function QuestionDetailPage() {
     const [files, setFiles] = useState<File[]>([]);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const sendInProgress = useRef(false);
+    const idempotencyKey = useRef<string | null>(null);
+    const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+    const [dragging, setDragging] = useState(false);
     const [msgText, setMsgText] = useState('');
     const [sending, setSending] = useState(false);
     const [closing, setClosing] = useState(false);
     const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
-    const [closeError, setCloseError] = useState('');
+    const [closeError, setCloseError] = useState<ApiErrorInfo | string>('');
     const closeDialogRef = useRef<HTMLDialogElement>(null);
     const closeInProgress = useRef(false);
 
     useEffect(() => {
         if (closeConfirmOpen) closeDialogRef.current?.showModal();
     }, [closeConfirmOpen]);
-    const [sendError, setSendError] = useState('');
+    const [sendError, setSendError] = useState<ApiErrorInfo | string>('');
 
     const baseUrl = `/public/api/v1/${isTeacher ? 'teacher/' : ''}questions/${questionId}`;
 
@@ -177,15 +167,26 @@ export default function QuestionDetailPage() {
 
     const chatEndRef = useRef<HTMLDivElement>(null);
 
+    // Новая загрузка отменяет предыдущую; при уходе со страницы ответ уже не трогает состояние
+    const loadController = useRef<AbortController | null>(null);
     const loadQuestion = useCallback(() => {
         if (!questionId) return;
-        axiosInstance.get<QuestionDetailDto>(baseUrl)
-            .then(r => { setQuestion(r.data); setError(''); })
-            .catch(() => setError('Не удалось загрузить вопрос'))
-            .finally(() => setLoading(false));
+        loadController.current?.abort();
+        const controller = new AbortController();
+        loadController.current = controller;
+        axiosInstance.get<QuestionDetailDto>(baseUrl, { signal: controller.signal })
+            .then(r => { setQuestion(r.data); setError(null); })
+            .catch(err => {
+                const info = parseApiError(err, { fallback: DETAIL_TEXT.loadFailed });
+                if (!info.isCancelled) setError(info);
+            })
+            .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, [questionId, baseUrl]);
 
-    useEffect(() => { loadQuestion(); }, [loadQuestion]);
+    useEffect(() => {
+        loadQuestion();
+        return () => loadController.current?.abort();
+    }, [loadQuestion]);
 
     useEffect(() => {
         chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -197,42 +198,96 @@ export default function QuestionDetailPage() {
         sendInProgress.current = true;
         setSendError('');
         setSending(true);
+        // Повтор того же черновика после сбоя идёт с тем же ключом: сервер не создаст второе сообщение
+        idempotencyKey.current ??= newIdempotencyKey();
+        const headers = { 'Idempotency-Key': idempotencyKey.current };
         try {
             const url = `${baseUrl}/${isTeacher ? 'reply' : 'message'}`;
             if (files.length) {
                 const body = new FormData();
                 body.append('content', content);
                 files.forEach(file => body.append('files', file));
-                await axiosInstance.post(`${url}/attachments`, body, { headers: { 'Content-Type': 'multipart/form-data' } });
+                setUploadProgress(0);
+                await axiosInstance.post(`${url}/attachments`, body, {
+                    headers: { ...headers, 'Content-Type': 'multipart/form-data' },
+                    timeout: UPLOAD_TIMEOUT_MS,
+                    onUploadProgress: event => {
+                        if (event.total) setUploadProgress(Math.min(100, Math.round(event.loaded * 100 / event.total)));
+                    },
+                });
             } else {
-                await axiosInstance.post(url, { content });
+                await axiosInstance.post(url, { content }, { headers });
             }
+            idempotencyKey.current = null;
             setFiles([]);
             setMsgText('');
             loadQuestion();
         } catch (error) {
-            const message = isAxiosError(error) ? error.response?.data?.message : null;
-            setSendError(typeof message === 'string' ? message : 'Не удалось отправить сообщение');
+            // Текст и файлы остаются в форме — кнопка «Отправить» повторяет отправку
+            const info = parseApiError(error, { fallback: DETAIL_TEXT.sendFailed });
+            setSendError(info);
+            // Вопрос закрыли, пока писали ответ, — показываем актуальный статус
+            if (info.code === 'question.closed') loadQuestion();
         } finally {
             setSending(false);
+            setUploadProgress(null);
             sendInProgress.current = false;
         }
+    }
+
+    /** Черновик изменился — это уже другое сообщение, и ему нужен новый ключ. */
+    function changeDraft() {
+        idempotencyKey.current = null;
+    }
+
+    function addFiles(selected: File[]) {
+        if (!selected.length) return;
+        if (files.length + selected.length > MAX_ATTACHMENTS) {
+            setSendError(DETAIL_TEXT.tooMany);
+            return;
+        }
+        const rejected = selected.filter(file => !ATTACHMENT_EXTENSION.test(file.name) || file.size === 0 || file.size > MAX_ATTACHMENT_SIZE);
+        if (rejected.length) {
+            setSendError(DETAIL_TEXT.badFiles(rejected.map(file => file.name)));
+            return;
+        }
+        changeDraft();
+        setFiles(current => [...current, ...selected]);
+        setSendError('');
     }
 
     function selectFiles(event: React.ChangeEvent<HTMLInputElement>) {
         const selected = Array.from(event.target.files ?? []);
         event.target.value = '';
-        if (files.length + selected.length > MAX_ATTACHMENTS) {
-            setSendError('Можно прикрепить до 5 файлов');
-            return;
-        }
-        if (selected.some(file => !ATTACHMENT_EXTENSION.test(file.name) || file.size === 0 || file.size > MAX_ATTACHMENT_SIZE)) {
-            setSendError('Выберите непустые JPG, PNG, GIF, PDF или DOCX до 10 МБ');
-            return;
-        }
-        setFiles(current => [...current, ...selected]);
-        setSendError('');
+        addFiles(selected);
     }
+
+    function removeFile(index: number) {
+        changeDraft();
+        setFiles(current => current.filter((_, i) => i !== index));
+    }
+
+    const canAttach = !isBusy && files.length < MAX_ATTACHMENTS;
+    const dropHandlers = {
+        onDragEnter: (event: React.DragEvent) => {
+            if (!canAttach || !event.dataTransfer.types.includes('Files')) return;
+            event.preventDefault();
+            setDragging(true);
+        },
+        onDragOver: (event: React.DragEvent) => {
+            if (!canAttach || !event.dataTransfer.types.includes('Files')) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+        },
+        onDragLeave: (event: React.DragEvent) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+        },
+        onDrop: (event: React.DragEvent) => {
+            event.preventDefault();
+            setDragging(false);
+            if (canAttach) addFiles(Array.from(event.dataTransfer.files));
+        },
+    };
 
     async function handleClose() {
         if (!questionId || closeInProgress.current || sending) return;
@@ -244,8 +299,8 @@ export default function QuestionDetailPage() {
             setQuestion(current => current ? { ...current, status: QuestionStatus.Closed } : current);
             setCloseConfirmOpen(false);
             loadQuestion();
-        } catch {
-            setCloseError('Не удалось закрыть вопрос. Попробуйте ещё раз.');
+        } catch (err) {
+            setCloseError(parseApiError(err, { fallback: DETAIL_TEXT.closeFailed }));
         } finally {
             closeInProgress.current = false;
             setClosing(false);
@@ -257,6 +312,7 @@ export default function QuestionDetailPage() {
         el.style.height = 'auto';
         el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
         setMsgText(el.value);
+        changeDraft();
     }
 
     function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -270,10 +326,7 @@ export default function QuestionDetailPage() {
 
     return (
         <div className="qst-page">
-            <button className="qst-back" onClick={() => navigate('/questions')}>
-                <Icon name="chevronLeft" size={14} />
-                Назад к вопросам
-            </button>
+            <QuestionsBackButton />
 
             {closeConfirmOpen && <dialog ref={closeDialogRef} className="qst-close-dialog"
                 aria-labelledby="close-question-title" aria-describedby="close-question-description"
@@ -283,7 +336,7 @@ export default function QuestionDetailPage() {
                 }}>
                 <h2 id="close-question-title">Закрыть вопрос?</h2>
                 <p id="close-question-description">Переписка сохранится, но отправлять новые сообщения и файлы будет нельзя.</p>
-                {closeError && <div className="qst-error" role="alert">{closeError}</div>}
+                <ErrorBanner className="qst-error-banner" error={closeError} />
                 <div className="qst-form-actions">
                     <button type="button" className="qst-btn-secondary" autoFocus disabled={closing}
                         onClick={() => setCloseConfirmOpen(false)}>Отмена</button>
@@ -292,8 +345,14 @@ export default function QuestionDetailPage() {
                 </div>
             </dialog>}
 
-            {loading && <DetailSkeleton panelClassName="qst-question-card" form />}
-            {!loading && error && <div className="qst-error">{error}</div>}
+            {loading && <QuestionDetailSkeleton />}
+            {!loading && error && (error.status === 404 || error.status === 403
+                ? <div className="qst-error" role="alert">
+                    {error.message}{' '}
+                    <button type="button" className="qst-back" onClick={() => navigate('/questions')}>{DETAIL_TEXT.backToList}</button>
+                </div>
+                : <ErrorBanner className="qst-error-banner" error={error}
+                    onRetry={() => { setError(null); setLoading(true); loadQuestion(); }} />)}
 
             {!loading && question && (
                 <>
@@ -307,11 +366,7 @@ export default function QuestionDetailPage() {
                         <StatusBadge status={question.status} />
                     </div>
 
-                    {question.laboratoryTitle && (
-                        <p className="qst-detail-lab">
-                            {question.laboratoryTitle}
-                        </p>
-                    )}
+                    <QuestionLabCard laboratory={question.laboratory} fallbackTitle={question.laboratoryTitle} isTeacher={isTeacher} />
 
                     {/* Initial question card */}
                     <div className="qst-question-card">
@@ -339,23 +394,30 @@ export default function QuestionDetailPage() {
                         </div>
                     )}
 
-                    {sendError && <div className="qst-error" style={{ marginBottom: 10 }}>{sendError}</div>}
+                    <ErrorBanner className="qst-error-banner" error={sendError} />
 
                     {/* Input bar or closed notice */}
                     {isClosed ? (
                         <p className="qst-closed-notice">Вопрос закрыт — переписка завершена</p>
                     ) : (
-                        <form className="qst-chat-bar" onSubmit={handleSend}>
+                        <form className={`qst-chat-bar${dragging ? ' qst-chat-bar--dragging' : ''}`} onSubmit={handleSend} {...dropHandlers}>
+                            {dragging && <div className="qst-drop-overlay" aria-hidden="true">{DETAIL_TEXT.dropHere}</div>}
                             <div className="qst-chat-bar__compose">
-                                <div className="qst-chat-bar__hint" id="attachment-hint">До 5 файлов по 10 МБ: JPG, PNG, GIF, PDF, DOCX</div>
-                                {files.length > 0 && <ul className="qst-selected-files">
+                                <div className="qst-chat-bar__hint" id="attachment-hint">{DETAIL_TEXT.attachHint}</div>
+                                {files.length > 0 && <ul className="qst-selected-files" aria-label="Прикреплённые файлы">
                                     {files.map((file, index) => <li key={`${file.name}-${index}`}>
-                                        <span>{file.name} · {fileSize(file.size)}</span>
-                                        <button type="button" disabled={sending} aria-label={`Удалить ${file.name}`}
-                                            onClick={() => setFiles(current => current.filter((_, i) => i !== index))}>×</button>
+                                        <FileTypeIcon name={file.name} />
+                                        <span className="qst-selected-files__name">{file.name}</span>
+                                        <span className="qst-selected-files__size">{formatFileSize(file.size)}</span>
+                                        <button type="button" disabled={sending} aria-label={DETAIL_TEXT.remove(file.name)}
+                                            onClick={() => removeFile(index)}>×</button>
                                     </li>)}
                                 </ul>}
-                                <input ref={fileInputRef} type="file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.pdf,.docx"
+                                {uploadProgress !== null && <div className="qst-upload-progress">
+                                    <progress max={100} value={uploadProgress} aria-label={DETAIL_TEXT.uploading(uploadProgress)} />
+                                    <span aria-live="polite">{DETAIL_TEXT.uploading(uploadProgress)}</span>
+                                </div>}
+                                <input ref={fileInputRef} type="file" multiple hidden accept={ATTACHMENT_ACCEPT}
                                     aria-label="Вложения" onChange={selectFiles} disabled={isBusy} />
                                 <textarea
                                     disabled={isBusy}

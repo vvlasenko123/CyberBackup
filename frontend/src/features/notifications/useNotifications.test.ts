@@ -5,6 +5,7 @@ import { useNotifications } from './useNotifications';
 import { setSession, tokenFor } from '../../test/helpers/session';
 vi.mock('../../utils/axiosInstance', () => ({ default: { get: vi.fn(), post: vi.fn() } }));
 class Socket {
+    static CONNECTING = 0;
     static OPEN = 1;
     static instances: Socket[] = [];
     readyState = 1;
@@ -78,6 +79,35 @@ it('cancels pending reconnect on unmount and closes socket on error', async () =
     setSession(); vi.useFakeTimers(); const { unmount } = renderHook(useNotifications); await act(async () => {});
     act(() => Socket.instances[0].onerror?.()); expect(Socket.instances[0].close).toHaveBeenCalled();
     unmount(); act(() => vi.advanceTimersByTime(60_000)); expect(Socket.instances).toHaveLength(1); expect(vi.getTimerCount()).toBe(0);
+});
+
+it('closes a socket that is still connecting only after it opens, without errors or reconnects', async () => {
+    // CB-4: StrictMode и уход со страницы закрывали сокет до соединения — WebKit и Firefox писали ошибку в консоль
+    setSession(); vi.useFakeTimers();
+    const { unmount } = renderHook(useNotifications); await act(async () => {});
+    const socket = Socket.instances[0];
+    socket.readyState = 0;
+    unmount();
+    expect(socket.close).not.toHaveBeenCalled();
+    act(() => socket.onopen?.());
+    expect(socket.close).toHaveBeenCalledTimes(1);
+    expect(socket.send).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(Socket.instances).toHaveLength(1);
+});
+
+it('ignores a late error of a socket closed on unmount', async () => {
+    setSession(); vi.useFakeTimers();
+    const { unmount } = renderHook(useNotifications); await act(async () => {});
+    const socket = Socket.instances[0];
+    const onerror = socket.onerror;
+    unmount();
+    expect(socket.close).toHaveBeenCalled();
+    onerror?.();
+    expect(console.error).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(Socket.instances).toHaveLength(1);
 });
 
 it('uses the renewed token when reconnecting and stops reconnecting after logout', async () => {

@@ -1,3 +1,5 @@
+import { API_TIMEOUT_MS, apiRequestErrorFrom } from '../../utils/apiError';
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000';
 const API_URL = `${API_BASE}/public/auth`;
 
@@ -38,15 +40,13 @@ export const loginRequest = async (
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
+        // Без ответа за 30 с fetch отклоняется TimeoutError — форма покажет «Сервер долго не отвечает»
+        signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
 
     if (!response.ok) {
-        let errorMessage = 'Неверный email или пароль';
-        try {
-            const data = await response.json();
-            errorMessage = data.message || errorMessage;
-        } catch { /* Используем сообщение по умолчанию. */ }
-        throw new Error(errorMessage);
+        // ApiRequestError: message — текст для пользователя, info — код, остаток попыток, traceId
+        throw await apiRequestErrorFrom(response, { fallback: 'Не удалось войти. Повторите попытку' });
     }
 
     const data: LoginResponse = await response.json();

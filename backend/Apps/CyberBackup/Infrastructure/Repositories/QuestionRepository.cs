@@ -25,6 +25,7 @@ public sealed class QuestionRepository : IQuestionRepository
             """
             SELECT
                 id AS "Id",
+                laboratory_id AS "LaboratoryId",
                 laboratory_title AS "LaboratoryTitle",
                 description AS "Description",
                 status AS "Status",
@@ -39,6 +40,33 @@ public sealed class QuestionRepository : IQuestionRepository
         return items.ToList();
     }
 
+    public async Task<Application.DTO.Laboratories.PagedResultDto<QuestionListItemDto>> GetMyQuestionsPageAsync(
+        Guid studentId, Application.DTO.PageQuery page, CancellationToken ct)
+    {
+        // ix_questions_student_created: и счётчик, и страница читаются по индексу студента в порядке даты
+        const string sql = """
+            SELECT COUNT(*) FROM questions WHERE student_id = @StudentId;
+            SELECT
+                id AS "Id",
+                laboratory_id AS "LaboratoryId",
+                laboratory_title AS "LaboratoryTitle",
+                description AS "Description",
+                status AS "Status",
+                created_at_utc AS "CreatedAtUtc"
+            FROM questions
+            WHERE student_id = @StudentId
+            ORDER BY created_at_utc DESC, id DESC
+            OFFSET @Offset LIMIT @Limit;
+            """;
+
+        await using var connection = await _connection.CreateConnectionAsync(ct);
+        using var grid = await connection.QueryMultipleAsync(new CommandDefinition(sql,
+            new { StudentId = studentId, page.Offset, Limit = page.PageSize }, cancellationToken: ct));
+        var total = await grid.ReadSingleAsync<int>();
+        var items = (await grid.ReadAsync<QuestionListItemDto>()).ToList();
+        return new(items, total, page.Page, page.PageSize);
+    }
+
     public async Task<QuestionDetailDto?> GetQuestionDetailAsync(
         Guid questionId, Guid requesterId, CancellationToken ct)
     {
@@ -50,6 +78,8 @@ public sealed class QuestionRepository : IQuestionRepository
                 q.id AS "Id",
                 u.full_name AS "StudentFullName",
                 g.name AS "StudentGroupName",
+                q.laboratory_id AS "LaboratoryId",
+                q.student_id AS "StudentId",
                 q.laboratory_title AS "LaboratoryTitle",
                 q.description AS "Description",
                 q.status AS "Status",
@@ -79,6 +109,8 @@ public sealed class QuestionRepository : IQuestionRepository
                 q.id AS "Id",
                 u.full_name AS "StudentFullName",
                 g.name AS "StudentGroupName",
+                q.laboratory_id AS "LaboratoryId",
+                q.student_id AS "StudentId",
                 q.laboratory_title AS "LaboratoryTitle",
                 q.description AS "Description",
                 q.status AS "Status",
@@ -104,28 +136,51 @@ public sealed class QuestionRepository : IQuestionRepository
         return await AttachMessagesAsync(connection, question);
     }
 
-    public async Task<Guid> CreateQuestionAsync(
+    public async Task<CreatedQuestionDto?> CreateQuestionAsync(
         Guid studentId, CreateQuestionRequest request, CancellationToken ct)
     {
         var id = UUIDNext.Uuid.NewSequential();
+        var parameters = new
+        {
+            Id = id,
+            StudentId = studentId,
+            request.LaboratoryId,
+            request.LaboratoryTitle,
+            request.Description,
+            Status = (int)QuestionStatus.Open,
+            CreatedAtUtc = DateTimeOffset.UtcNow
+        };
 
-        await _connection.ExecuteAsync(
+        if (request.LaboratoryId is null)
+        {
+            await _connection.ExecuteAsync(
+                """
+                INSERT INTO questions (id, student_id, laboratory_title, description, status, created_at_utc)
+                VALUES (@Id, @StudentId, @LaboratoryTitle, @Description, @Status, @CreatedAtUtc);
+                """,
+                parameters,
+                ct);
+            return new CreatedQuestionDto(id, request.LaboratoryTitle);
+        }
+
+        // Те же условия доступа, что у карточки работы студента (CanAccessLaboratoryAsync): опубликована, не удалена,
+        // не в архиве, назначена его группе. Название — из работы, а не от клиента
+        var title = await _connection.QueryFirstOrDefaultAsync<string?>(
             """
-            INSERT INTO questions (id, student_id, laboratory_title, description, status, created_at_utc)
-            VALUES (@Id, @StudentId, @LaboratoryTitle, @Description, @Status, @CreatedAtUtc);
+            INSERT INTO questions (id, student_id, laboratory_id, laboratory_title, description, status, created_at_utc)
+            SELECT @Id, @StudentId, lw.id, lw.title, @Description, @Status, @CreatedAtUtc
+            FROM laboratory_works lw
+            WHERE lw.id = @LaboratoryId AND lw.is_published AND lw.delete_date_utc IS NULL AND lw.archived_at_utc IS NULL
+              AND (NOT lw.restrict_to_groups OR EXISTS (
+                  SELECT 1 FROM laboratory_groups lg JOIN user_groups ug ON ug.group_id = lg.group_id
+                  WHERE lg.laboratory_work_id = lw.id AND ug.user_id = @StudentId
+              ))
+            RETURNING laboratory_title;
             """,
-            new
-            {
-                Id = id,
-                StudentId = studentId,
-                request.LaboratoryTitle,
-                request.Description,
-                Status = (int)QuestionStatus.Open,
-                CreatedAtUtc = DateTimeOffset.UtcNow
-            },
+            parameters,
             ct);
 
-        return id;
+        return title is null ? null : new CreatedQuestionDto(id, title);
     }
 
     public async Task<bool> CloseQuestionAsync(Guid questionId, Guid studentId, CancellationToken ct)
@@ -165,12 +220,14 @@ public sealed class QuestionRepository : IQuestionRepository
                            )
                            AND (@Status IS NULL OR q.status = @Status)
                            AND (@LaboratoryTitle IS NULL OR LOWER(q.laboratory_title) LIKE LOWER('%' || @LaboratoryTitle || '%'))
+                           AND (@LaboratoryId::uuid IS NULL OR q.laboratory_id = @LaboratoryId)
                            AND (@Search IS NULL OR LOWER(u.full_name) LIKE LOWER('%' || @Search || '%') OR g.name ILIKE @Search);
 
                            SELECT
                                q.id AS "Id",
                                u.full_name AS "StudentFullName",
                                g.name AS "GroupName",
+                               q.laboratory_id AS "LaboratoryId",
                                q.laboratory_title AS "LaboratoryTitle",
                                q.description AS "Description",
                                q.status AS "Status",
@@ -188,6 +245,7 @@ public sealed class QuestionRepository : IQuestionRepository
                            )
                            AND (@Status IS NULL OR q.status = @Status)
                            AND (@LaboratoryTitle IS NULL OR LOWER(q.laboratory_title) LIKE LOWER('%' || @LaboratoryTitle || '%'))
+                           AND (@LaboratoryId::uuid IS NULL OR q.laboratory_id = @LaboratoryId)
                            AND (@Search IS NULL OR LOWER(u.full_name) LIKE LOWER('%' || @Search || '%') OR g.name ILIKE @Search)
                            ORDER BY q.created_at_utc DESC
                            OFFSET @Offset LIMIT @PageSize;
@@ -200,6 +258,7 @@ public sealed class QuestionRepository : IQuestionRepository
             IncludeAll = includeAll,
             Status = (int?)request.Status,
             request.LaboratoryTitle,
+            request.LaboratoryId,
             request.Search,
             Offset = (request.Page - 1) * request.PageSize,
             request.PageSize
@@ -211,7 +270,7 @@ public sealed class QuestionRepository : IQuestionRepository
         return new PagedResultDto<TeacherQuestionListItemDto>(items, totalCount, request.Page, request.PageSize);
     }
 
-    public async Task<(bool Success, Guid StudentId)> ReplyToQuestionAsync(
+    public async Task<(QuestionMessageWriteResult Result, Guid StudentId)> ReplyToQuestionAsync(
         Guid questionId, Guid teacherId, bool includeAll, ReplyToQuestionRequest request, CancellationToken ct)
     {
         await using var connection = await _connection.CreateConnectionAsync(ct);
@@ -244,9 +303,11 @@ public sealed class QuestionRepository : IQuestionRepository
             },
             transaction);
 
-        if (question == default) return (false, Guid.Empty);
+        if (question == default) return (QuestionMessageWriteResult.NotFound, Guid.Empty);
 
         var replyId = UUIDNext.Uuid.NewSequential();
+        if (!await ClaimMessageRequestAsync(connection, transaction, teacherId, request.IdempotencyKey, replyId, ct))
+            return (QuestionMessageWriteResult.Duplicate, Guid.Empty);
         // Вставляем новое сообщение (не upsert — разрешены несколько сообщений)
         await connection.ExecuteAsync(
             """
@@ -275,10 +336,10 @@ public sealed class QuestionRepository : IQuestionRepository
         await SaveAttachmentsAsync(connection, transaction, replyId, request.Attachments, ct);
         await transaction.CommitAsync(ct);
 
-        return (true, question.StudentId);
+        return (QuestionMessageWriteResult.Saved, question.StudentId);
     }
 
-    public async Task<bool> SendStudentMessageAsync(
+    public async Task<QuestionMessageWriteResult> SendStudentMessageAsync(
         Guid questionId, Guid studentId, ReplyToQuestionRequest request, CancellationToken ct)
     {
         await using var connection = await _connection.CreateConnectionAsync(ct);
@@ -294,8 +355,10 @@ public sealed class QuestionRepository : IQuestionRepository
             new { QuestionId = questionId, StudentId = studentId, ClosedStatus = (int)QuestionStatus.Closed },
             transaction);
 
-        if (lockedId is null) return false;
+        if (lockedId is null) return QuestionMessageWriteResult.NotFound;
         var replyId = UUIDNext.Uuid.NewSequential();
+        if (!await ClaimMessageRequestAsync(connection, transaction, studentId, request.IdempotencyKey, replyId, ct))
+            return QuestionMessageWriteResult.Duplicate;
 
         await connection.ExecuteAsync(
             """
@@ -314,7 +377,47 @@ public sealed class QuestionRepository : IQuestionRepository
 
         await SaveAttachmentsAsync(connection, transaction, replyId, request.Attachments, ct);
         await transaction.CommitAsync(ct);
-        return true;
+        return QuestionMessageWriteResult.Saved;
+    }
+
+    public async Task<bool> IsMessageRequestKnownAsync(Guid authorId, string idempotencyKey, CancellationToken ct)
+        // Точечный поиск по первичному ключу (author_id, idempotency_key)
+        => await _connection.QueryFirstOrDefaultAsync<bool>("""
+            SELECT EXISTS (
+                SELECT 1 FROM question_message_requests
+                WHERE author_id = @AuthorId AND idempotency_key = @Key AND created_at_utc >= @NotBeforeUtc
+            );
+            """, new { AuthorId = authorId, Key = idempotencyKey, NotBeforeUtc = DateTimeOffset.UtcNow - MessageRequestRetention }, ct);
+
+    /// <summary>
+    /// Срок хранения ключа идемпотентности сообщения
+    /// </summary>
+    internal static readonly TimeSpan MessageRequestRetention = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// Занять ключ идемпотентности в транзакции сообщения. false — ключ уже занят принятой отправкой (повтор).
+    /// Параллельный повтор ждёт фиксации первой транзакции на уникальном ключе и получает false;
+    /// если первая откатилась — повтор записывается как новое сообщение. Просроченный ключ переиспользуется.
+    /// Заодно удаляются просроченные ключи автора (по префиксу первичного ключа), так таблица не растёт.
+    /// </summary>
+    private static async Task<bool> ClaimMessageRequestAsync(Npgsql.NpgsqlConnection connection,
+        Npgsql.NpgsqlTransaction transaction, Guid authorId, string? idempotencyKey, Guid replyId, CancellationToken ct)
+    {
+        if (idempotencyKey is null) return true;
+        var nowUtc = DateTimeOffset.UtcNow;
+        var claimed = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+            DELETE FROM question_message_requests
+            WHERE author_id = @AuthorId AND created_at_utc < @CutoffUtc AND idempotency_key <> @Key;
+
+            INSERT INTO question_message_requests (author_id, idempotency_key, reply_id, created_at_utc)
+            VALUES (@AuthorId, @Key, @ReplyId, @NowUtc)
+            ON CONFLICT (author_id, idempotency_key) DO UPDATE
+                SET reply_id = EXCLUDED.reply_id, created_at_utc = EXCLUDED.created_at_utc
+                WHERE question_message_requests.created_at_utc < @CutoffUtc
+            RETURNING reply_id;
+            """, new { AuthorId = authorId, Key = idempotencyKey, ReplyId = replyId, NowUtc = nowUtc, CutoffUtc = nowUtc - MessageRequestRetention },
+            transaction, cancellationToken: ct));
+        return claimed == replyId;
     }
 
     public async Task<bool> CloseQuestionByTeacherAsync(
@@ -412,12 +515,29 @@ public sealed class QuestionRepository : IQuestionRepository
             WHERE r.question_id = @QuestionId ORDER BY a.id;
             """, new { QuestionId = question.Id })).ToLookup(a => a.ReplyId);
 
+        // Работа и её состояние у автора вопроса: по первичному ключу работы, ux_laboratory_reports_student_id_laboratory_work_id
+        // и ix_laboratory_flag_attempts_student_id_laboratory_work_id — одна строка
+        var laboratory = question.LaboratoryId is null ? null : await connection.QueryFirstOrDefaultAsync<QuestionLaboratoryDto>("""
+            SELECT lw.id AS "Id", lw.title AS "Title", lw.block AS "Block", lw.deadline_at_utc AS "DeadlineAtUtc",
+                   lw.has_flag AS "HasFlag",
+                   EXISTS (
+                       SELECT 1 FROM laboratory_flag_attempts fa
+                       WHERE fa.laboratory_work_id = lw.id AND fa.student_id = @StudentId AND fa.is_correct
+                   ) AS "FlagSubmitted",
+                   r.id AS "ReportId", r.status AS "ReportStatus"
+            FROM laboratory_works lw
+            LEFT JOIN laboratory_reports r ON r.laboratory_work_id = lw.id AND r.student_id = @StudentId
+            WHERE lw.id = @LaboratoryId AND lw.delete_date_utc IS NULL;
+            """, new { question.LaboratoryId, question.StudentId });
+
         return new QuestionDetailDto
         {
             Id = question.Id,
             StudentFullName = question.StudentFullName,
             StudentGroupName = question.StudentGroupName,
+            LaboratoryId = question.LaboratoryId,
             LaboratoryTitle = question.LaboratoryTitle,
+            Laboratory = laboratory,
             Description = question.Description,
             Status = question.Status,
             CreatedAtUtc = question.CreatedAtUtc,
@@ -442,6 +562,8 @@ public sealed class QuestionRepository : IQuestionRepository
         public Guid Id { get; init; }
         public string StudentFullName { get; init; } = string.Empty;
         public string? StudentGroupName { get; init; }
+        public Guid? LaboratoryId { get; init; }
+        public Guid StudentId { get; init; }
         public string? LaboratoryTitle { get; init; }
         public string Description { get; init; } = string.Empty;
         public QuestionStatus Status { get; init; }

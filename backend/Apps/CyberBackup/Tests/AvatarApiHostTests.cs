@@ -75,7 +75,7 @@ public sealed class ApiHostFixture : IAsyncLifetime
         builder.Services.AddScoped<IUserProfileService, UserProfileService>();
 
         _app = builder.Build();
-        _app.UseExceptionHandler(errorApp => errorApp.Run(ApiExceptionHandler.HandleAsync));
+        _app.UseApiExceptionHandler();
         _app.UseRouting();
         _app.UseAuthentication();
         _app.UseAuthorization();

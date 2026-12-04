@@ -1,6 +1,6 @@
-using Dapper;
 using Infrastructure.Database.Additional;
 using Infrastructure.Database.Connection.Contracts;
+using Infrastructure.Database.Migrations;
 using Infrastructure.Database.Migrations.Contracts;
 using Infrastructure.Database.Options;
 using Microsoft.Extensions.DependencyInjection;
@@ -77,49 +77,19 @@ public sealed class PostgresAutoMigrationHostedService : IHostedService
 
         await using var connection = await _connection.CreateConnectionAsync(cancellationToken);
 
-        await connection.ExecuteAsync("""
-            CREATE TABLE IF NOT EXISTS public.migrations (
-                id TEXT PRIMARY KEY,
-                applied_at TIMESTAMPTZ NOT NULL
-            );
-        """);
+        var migrations = scope.ServiceProvider.GetServices<IDatabaseMigration>().ToList();
 
-        var applied = (await connection.QueryAsync<string>(
-                "SELECT id FROM public.migrations"))
-            .ToHashSet();
-
-        var migrations = scope.ServiceProvider
-            .GetServices<IDatabaseMigration>()
-            .OrderBy(x => GetMigrationOrder(x.Id))
-            .ToList();
-
-        if (!migrations.Any())
+        if (migrations.Count == 0)
         {
             _logger.LogInformation("Миграции Postgres не найдены");
             return;
         }
 
-        foreach (var migration in migrations)
-        {
-            if (cancellationToken.IsCancellationRequested)
-            {
-                break;
-            }
+        // Под advisory-блокировкой: при старте нескольких экземпляров миграции применяет один, остальные ждут
+        // и пропускают уже применённые
+        var applied = await MigrationRunner.ApplyPendingAsync(connection, migrations, _logger, cancellationToken);
 
-            if (applied.Contains(migration.Id))
-            {
-                continue;
-            }
-
-            _logger.LogInformation("Применение миграции {MigrationId}", migration.Id);
-
-            await migration.MigrateUp(cancellationToken);
-
-            await connection.ExecuteAsync(
-                "INSERT INTO public.migrations (id, applied_at) VALUES (@Id, now())",
-                new { migration.Id });
-        }
-
+        _logger.LogInformation("Применено новых миграций: {AppliedCount}", applied);
         _logger.LogInformation("Применение миграций завершено");
     }
 
@@ -129,27 +99,5 @@ public sealed class PostgresAutoMigrationHostedService : IHostedService
     public Task StopAsync(CancellationToken cancellationToken)
     {
         return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Получить порядок миграции из названия.
-    /// </summary>
-    private static long GetMigrationOrder(string migrationId)
-    {
-        var separatorIndex = migrationId.LastIndexOf('_');
-
-        if (separatorIndex < 0)
-        {
-            throw new InvalidOperationException($"Некорректное имя миграции: {migrationId}");
-        }
-
-        var orderText = migrationId[(separatorIndex + 1)..];
-
-        if (!long.TryParse(orderText, out var order))
-        {
-            throw new InvalidOperationException($"Некорректный порядок миграции: {migrationId}");
-        }
-
-        return order;
     }
 }

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Покрытие бэкенда (CB-7, DOS-39). Показатель с порогом — строки и ветви сборки Application,
+  объединённые по уникальным строкам из Tests и Api.Tests (см. backend/docs/coverage/README.md);
+  отдельный отчёт — все сборки бэкенда.
+  Запуск: backend/scripts/coverage.sh
+-->
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat Code Coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <!-- Сборки бэкенда (DOS-39: публикуется покрытие всего бэкенда). Показатель с порогом 60% — только Application:
+               его отбирает ReportGenerator (-assemblyfilters:+Application) в backend/scripts/coverage.sh -->
+          <Include>[Api]*,[Application]*,[Domain]*,[Infrastructure]*,[Infrastructure.*]*,[Infrastucture.S3]*,[Security.*]*</Include>
+          <!-- Код, который пишет компилятор (record Equals/GetHashCode/ToString, async-машины уже сводятся к методу) -->
+          <ExcludeByAttribute>Obsolete,GeneratedCodeAttribute,CompilerGeneratedAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
+          <ExcludeByFile>**/obj/**/*.cs</ExcludeByFile>
+          <!-- Автосвойства DTO и опций не содержат поведения; методы и валидаторы внутри DTO считаются -->
+          <SkipAutoProps>true</SkipAutoProps>
+          <UseSourceLink>false</UseSourceLink>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

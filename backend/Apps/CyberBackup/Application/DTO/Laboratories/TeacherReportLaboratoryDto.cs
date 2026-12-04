@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р›Р°Р±РѕСЂР°С‚РѕСЂРЅР°СЏ СЂР°Р±РѕС‚Р° РІ РѕС‚С‡РµС‚Рµ РїСЂРµРїРѕРґР°РІР°С‚РµР»СЏ
+/// Лабораторная работа в отчете преподавателя
 /// </summary>
 public sealed record TeacherReportLaboratoryDto
 {

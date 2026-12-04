@@ -5,6 +5,10 @@ import type { User, UserRole } from '../../../utils/types';
 import { navigationByRole } from './navigation';
 import { Icon } from '../../Icon';
 import { isMobileReady } from '../../../utils/mobileReady';
+import { useReviewPendingCount } from '../../../features/review/useReviewPendingCount';
+
+/** Пункт меню активен на своём адресе и на вложенных (экран проверки отчёта — внутри «Проверки»). */
+const isActivePath = (pathname: string, path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
 type Props = {
     role: UserRole;
@@ -20,6 +24,7 @@ export const Sidebar: React.FC<Props> = ({ role, user, onLogout, open = false, o
     const location = useLocation();
     const nav = navigationByRole[role];
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+    const pendingReviews = useReviewPendingCount(role === 'teacher' || role === 'admin', location.pathname);
 
     const go = (path: string) => {
         navigate(path);
@@ -37,23 +42,31 @@ export const Sidebar: React.FC<Props> = ({ role, user, onLogout, open = false, o
             </button>
 
             <nav className="sidebar__nav">
-                {nav.map((item) => (
-                    <button
-                        key={item.id}
-                        className={`sidebar__item ${location.pathname === item.path ? 'sidebar__item--active' : ''}${touchDevice && !isMobileReady(item.path) ? ' sidebar__item--desktop-only' : ''}`}
-                        onClick={() => go(item.path)}
-                    >
-                        <Icon
-                            name={item.icon}
-                            size={18}
-                            color={location.pathname === item.path ? '#ffffff' : '#8A94A6'}
-                        />
-                        <span>{item.label}</span>
-                        {touchDevice && !isMobileReady(item.path) && (
-                            <em className="sidebar__badge">ПК</em>
-                        )}
-                    </button>
-                ))}
+                {nav.map((item) => {
+                    const active = isActivePath(location.pathname, item.path);
+                    const count = item.id === 'review' ? pendingReviews : null;
+                    return (
+                        <button
+                            key={item.id}
+                            className={`sidebar__item ${active ? 'sidebar__item--active' : ''}${touchDevice && !isMobileReady(item.path, role) ? ' sidebar__item--desktop-only' : ''}`}
+                            aria-current={active ? 'page' : undefined}
+                            onClick={() => go(item.path)}
+                        >
+                            <Icon
+                                name={item.icon}
+                                size={18}
+                                color={active ? '#ffffff' : '#8A94A6'}
+                            />
+                            <span>{item.label}</span>
+                            {count !== null && count > 0 && (
+                                <em className="sidebar__count" aria-label={`ждут проверки: ${count}`}>{count > 99 ? '99+' : count}</em>
+                            )}
+                            {touchDevice && !isMobileReady(item.path, role) && (
+                                <em className="sidebar__badge">ПК</em>
+                            )}
+                        </button>
+                    );
+                })}
             </nav>
 
             <div className="sidebar__footer">

@@ -16,6 +16,12 @@
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.18.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Проверки на PostgreSQL создают схему SQL-текстом настоящих миграций -->
+    <InternalsVisibleTo Include="Auth.Session.Checks" />
+    <InternalsVisibleTo Include="Performance.Checks" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

@@ -12,6 +12,8 @@ public sealed class ProfileTests
 
     private static string? Vk(string? value) => ContactNormalizer.NormalizeVk(value);
 
+    private static string? About(string? value) => ContactNormalizer.NormalizeAbout(value);
+
     // ---------- телефон ----------
 
     [Theory]
@@ -34,6 +36,7 @@ public sealed class ProfileTests
         Assert.Null(Phone(input));
         Assert.Null(Telegram(input));
         Assert.Null(Vk(input));
+        Assert.Null(About(input));
     }
 
     [Theory]
@@ -123,6 +126,45 @@ public sealed class ProfileTests
         Assert.Equal(ProfileException.VkInvalid, exception.Code);
     }
 
+    // ---------- О себе ----------
+
+    [Theory]
+    [InlineData("  Люблю CTF  ", "Люблю CTF")]
+    [InlineData("Строка 1\r\nСтрока 2", "Строка 1\nСтрока 2")]
+    [InlineData("Строка 1\rСтрока 2", "Строка 1\nСтрока 2")]
+    [InlineData("Отступ\tтабуляцией", "Отступ\tтабуляцией")]
+    [InlineData("\n\n Текст \n\n", "Текст")]
+    public void About_is_trimmed_and_line_breaks_are_unified(string input, string expected)
+    {
+        Assert.Equal(expected, About(input));
+    }
+
+    [Fact]
+    public void About_length_limit_is_300_characters_after_trim()
+    {
+        var exact = new string('а', ContactNormalizer.AboutMaxLength);
+
+        Assert.Equal(300, ContactNormalizer.AboutMaxLength);
+        Assert.Equal(exact, About(exact));
+        Assert.Equal(exact, About("   " + exact + "\n  "));
+
+        var exception = Assert.Throws<ProfileException>(() => About(exact + "б"));
+
+        Assert.Equal(ProfileException.AboutTooLong, exception.Code);
+    }
+
+    [Theory]
+    [InlineData("Текст\u0000с нулём")]
+    [InlineData("Escape \u001b[31m")]
+    [InlineData("Звонок\u0007")]
+    [InlineData("Разрыв\u0085строки")]
+    public void About_with_control_characters_is_rejected(string input)
+    {
+        var exception = Assert.Throws<ProfileException>(() => About(input));
+
+        Assert.Equal(ProfileException.AboutInvalid, exception.Code);
+    }
+
     // ---------- сервис профиля ----------
 
     [Fact]
@@ -141,6 +183,58 @@ public sealed class ProfileTests
         Assert.Equal("user_1", profile.Telegram);
         Assert.Equal("user1", profile.Vk);
         Assert.Equal(("+79001234567", "user_1", "user1"), repository.ContactsOf(userId));
+    }
+
+    [Fact]
+    public async Task Update_stores_trimmed_about_and_returns_it()
+    {
+        var repository = new FakeUserRepository();
+        var userId = repository.AddUser();
+        var service = new UserProfileService(repository);
+
+        var profile = await service.UpdateContactsAsync(
+            userId,
+            new UpdateContactsDto { About = "  Изучаю веб-уязвимости  " },
+            CancellationToken.None);
+
+        Assert.Equal("Изучаю веб-уязвимости", profile.About);
+        Assert.Equal("Изучаю веб-уязвимости", repository.AboutOf(userId));
+    }
+
+    [Fact]
+    public async Task Update_without_about_clears_it_like_other_fields()
+    {
+        var repository = new FakeUserRepository();
+        var userId = repository.AddUser();
+        var service = new UserProfileService(repository);
+
+        await service.UpdateContactsAsync(userId, new UpdateContactsDto { About = "Текст" }, CancellationToken.None);
+        var profile = await service.UpdateContactsAsync(userId, new UpdateContactsDto { About = "   " }, CancellationToken.None);
+
+        Assert.Null(profile.About);
+        Assert.Null(repository.AboutOf(userId));
+    }
+
+    [Fact]
+    public async Task Too_long_about_changes_nothing()
+    {
+        var repository = new FakeUserRepository();
+        var userId = repository.AddUser();
+        var service = new UserProfileService(repository);
+
+        await service.UpdateContactsAsync(
+            userId,
+            new UpdateContactsDto { Phone = "9001234567", About = "Прежний текст" },
+            CancellationToken.None);
+
+        var exception = await Assert.ThrowsAsync<ProfileException>(() => service.UpdateContactsAsync(
+            userId,
+            new UpdateContactsDto { Phone = "9007654321", About = new string('x', 301) },
+            CancellationToken.None));
+
+        Assert.Equal(ProfileException.AboutTooLong, exception.Code);
+        Assert.Equal(("9001234567", null, null), repository.ContactsOf(userId));
+        Assert.Equal("Прежний текст", repository.AboutOf(userId));
     }
 
     [Fact]

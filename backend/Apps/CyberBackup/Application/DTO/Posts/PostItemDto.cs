@@ -13,4 +13,9 @@ public sealed record PostItemDto
     public string AuthorFullName { get; init; } = string.Empty;
     public PostCategory Category { get; init; }
     public DateTimeOffset CreatedAtUtc { get; init; }
+
+    /// <summary>
+    /// Может ли текущий пользователь удалить пост (автор или администратор) — то же условие, что в DELETE
+    /// </summary>
+    public bool CanDelete { get; init; }
 }

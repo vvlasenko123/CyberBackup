@@ -1,4 +1,4 @@
-using Infrastructure.Exceptions;
+using Application.Abstractions.Services.Auth;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.UseCases.Auth.Contracts;
 using Application.DTO.Auth;
@@ -10,28 +10,24 @@ using Domain.User.ValueObjects;
 namespace Application.Abstractions.UseCases.Auth.Register;
 
 /// <inheritdoc />
+/// <remarks>
+/// Саморегистрация всегда создаёт студента: роль из запроса не принимается.
+/// Токен при регистрации не выдаётся — пользователь входит обычным входом.
+/// </remarks>
 public sealed class RegisterUseCaseManager : IRegisterUseCaseManager
 {
-    private const string DefaultRole = nameof(UserRole.Student);
-
-    private static readonly IReadOnlyCollection<string> DefaultRoles = Array.AsReadOnly([DefaultRole]);
-
-    private readonly IAuthTokenDefaultsService _authTokenDefaultsService;
-
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHashService _passwordHashService;
-    private readonly IJwtService _jwtService;
+    private readonly IEmailConfirmationService _emailConfirmation;
 
     public RegisterUseCaseManager(
         IUserRepository userRepository,
         IPasswordHashService passwordHashService,
-        IJwtService jwtService,
-        IAuthTokenDefaultsService authTokenDefaultsService)
+        IEmailConfirmationService emailConfirmation)
     {
+        _emailConfirmation = emailConfirmation;
         _userRepository = userRepository;
         _passwordHashService = passwordHashService;
-        _jwtService = jwtService;
-        _authTokenDefaultsService = authTokenDefaultsService;
     }
 
     /// <inheritdoc />
@@ -40,23 +36,22 @@ public sealed class RegisterUseCaseManager : IRegisterUseCaseManager
         CancellationToken cancellationToken)
     {
         var email = new Email(request.Email);
+        var fullName = new FullName(request.FullName);
 
-        var exists = await _userRepository.ExistsByEmailAsync(email.Value, cancellationToken);
+        // Хэш считается и для занятого адреса, чтобы время ответа его не выдавало
+        var passwordHash = _passwordHashService.Hash(request.Password);
 
-        if (exists)
+        if (await _userRepository.ExistsByEmailAsync(email.Value, cancellationToken))
         {
-            throw new BusinessException(ErrorCodes.UserEmailTaken, "Неверный логин или пароль");
+            return new RegisterResultDto(Created: false);
         }
 
         var nowUtc = DateTimeOffset.UtcNow;
-        var userId = UUIDNext.Uuid.NewSequential();
-        var sessionId = UUIDNext.Uuid.NewSequential();
-        var passwordHash = _passwordHashService.Hash(request.Password);
 
         var user = new UserModel(
-            id: userId,
+            id: UUIDNext.Uuid.NewSequential(),
             email: email,
-            fullName: new FullName(request.FullName),
+            fullName: fullName,
             password: new PasswordHash(passwordHash),
             role: UserRole.Student,
             isActive: true,
@@ -71,20 +66,9 @@ public sealed class RegisterUseCaseManager : IRegisterUseCaseManager
             vk: null);
 
         await _userRepository.CreateUserAsync(user, cancellationToken);
+        // Новый адрес подтверждается письмом (CB-20); ответ клиенту остаётся одинаковым для занятого адреса
+        await _emailConfirmation.TrySendAsync(user.Id, cancellationToken);
 
-        var tokenUserData = new TokenUserDataDto(
-            SubjectId: userId,
-            ClientId: _authTokenDefaultsService.ClientId,
-            SessionId: sessionId,
-            Scopes: _authTokenDefaultsService.Scopes,
-            Roles: DefaultRoles);
-
-        var accessToken = _jwtService.GenerateAccessToken(tokenUserData);
-
-        return new RegisterResultDto(
-            UserId: userId,
-            Role: UserRole.Student,
-            AccessToken: accessToken.AccessToken,
-            ExpiresAtUtc: accessToken.ExpiresAtUtc);
+        return new RegisterResultDto(Created: true);
     }
 }

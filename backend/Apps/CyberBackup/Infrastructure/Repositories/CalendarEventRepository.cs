@@ -1,3 +1,4 @@
+using Dapper;
 using Domain.Calendar;
 using Domain.Calendar.Enums;
 using Domain.Repositories;
@@ -99,7 +100,7 @@ public sealed class CalendarEventRepository : ICalendarEventRepository
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyCollection<CalendarEventModel>> GetAllAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<CalendarEventModel>> GetAllAsync(CalendarEventRange? range, CancellationToken cancellationToken)
     {
         const string sql = """
                                SELECT
@@ -115,10 +116,12 @@ public sealed class CalendarEventRepository : ICalendarEventRepository
                                    created_at_utc AS CreatedAtUtc,
                                    updated_at_utc AS UpdatedAtUtc
                                FROM calendar_events
+                               WHERE @From IS NULL OR (ends_at_utc >= @From AND starts_at_utc < @To)
                                ORDER BY starts_at_utc;
                            """;
 
-        var events = await _connection.QueryAsync<CalendarEventModel>(sql, null, cancellationToken);
+        // Окно читается по ix_calendar_events_starts_at (starts_at_utc < @To), ends_at_utc проверяется по строке
+        var events = await _connection.QueryAsync<CalendarEventModel>(sql, RangeParameters(range), cancellationToken);
         return events.ToList();
     }
 
@@ -186,7 +189,7 @@ public sealed class CalendarEventRepository : ICalendarEventRepository
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyCollection<CalendarEventModel>> GetStudentEventsAsync(Guid studentId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<CalendarEventModel>> GetStudentEventsAsync(Guid studentId, CalendarEventRange? range, CancellationToken cancellationToken)
     {
         const string sql = """
                                SELECT
@@ -203,7 +206,7 @@ public sealed class CalendarEventRepository : ICalendarEventRepository
                                    ce.updated_at_utc AS UpdatedAtUtc
                                FROM calendar_events ce
                                JOIN users u ON u.id = ce.user_id
-                               WHERE u.role >= 2
+                               WHERE (u.role >= 2
                                   OR ce.user_id = @StudentId
                                   OR (
                                       u.role = 1
@@ -213,16 +216,19 @@ public sealed class CalendarEventRepository : ICalendarEventRepository
                                           JOIN teacher_groups tg ON tg.group_id = ug.group_id
                                           WHERE ug.user_id = @StudentId
                                       )
-                                  )
+                                  ))
+                                 AND (@From IS NULL OR (ce.ends_at_utc >= @From AND ce.starts_at_utc < @To))
                                ORDER BY ce.starts_at_utc;
                            """;
 
-        var events = await _connection.QueryAsync<CalendarEventModel>(sql, new { StudentId = studentId }, cancellationToken);
+        var parameters = RangeParameters(range);
+        parameters.Add("StudentId", studentId);
+        var events = await _connection.QueryAsync<CalendarEventModel>(sql, parameters, cancellationToken);
         return events.ToList();
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyCollection<CalendarEventModel>> GetTeacherEventsAsync(Guid teacherId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<CalendarEventModel>> GetTeacherEventsAsync(Guid teacherId, CalendarEventRange? range, CancellationToken cancellationToken)
     {
         const string sql = """
                                SELECT
@@ -239,12 +245,15 @@ public sealed class CalendarEventRepository : ICalendarEventRepository
                                    ce.updated_at_utc AS UpdatedAtUtc
                                FROM calendar_events ce
                                JOIN users u ON u.id = ce.user_id
-                               WHERE ce.user_id = @TeacherId
-                                  OR u.role >= 2
+                               WHERE (ce.user_id = @TeacherId
+                                  OR u.role >= 2)
+                                 AND (@From IS NULL OR (ce.ends_at_utc >= @From AND ce.starts_at_utc < @To))
                                ORDER BY ce.starts_at_utc;
                            """;
 
-        var events = await _connection.QueryAsync<CalendarEventModel>(sql, new { TeacherId = teacherId }, cancellationToken);
+        var parameters = RangeParameters(range);
+        parameters.Add("TeacherId", teacherId);
+        var events = await _connection.QueryAsync<CalendarEventModel>(sql, parameters, cancellationToken);
         return events.ToList();
     }
 
@@ -269,5 +278,13 @@ public sealed class CalendarEventRepository : ICalendarEventRepository
             NotifiedAtUtc = notifiedAtUtc,
             UpdatedAtUtc = notifiedAtUtc
         }, cancellationToken);
+    }
+
+    private static DynamicParameters RangeParameters(CalendarEventRange? range)
+    {
+        var parameters = new DynamicParameters();
+        parameters.Add("From", range?.From, System.Data.DbType.DateTimeOffset);
+        parameters.Add("To", range?.To, System.Data.DbType.DateTimeOffset);
+        return parameters;
     }
 }

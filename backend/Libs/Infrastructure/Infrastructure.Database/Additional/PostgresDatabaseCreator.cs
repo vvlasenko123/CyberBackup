@@ -32,12 +32,16 @@ public sealed class PostgresDatabaseCreator
         }
 
         builder.Database = DbConst.Database.Postgres;
+        // CB-13: одно соединение со служебной базой при старте — без собственного пула, который иначе держал бы
+        // соединение до Connection Idle Lifetime и занимал место в max_connections рядом с рабочим пулом
+        builder.Pooling = false;
 
         await using var connection = new NpgsqlConnection(builder.ConnectionString);
         await connection.OpenAsync(cancellationToken);
 
         await using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT 1 FROM pg_database WHERE datname = '{databaseName}'";
+        command.CommandText = "SELECT 1 FROM pg_database WHERE datname = @name";
+        command.Parameters.AddWithValue("name", databaseName);
 
         var exists = await command.ExecuteScalarAsync(cancellationToken);
 
@@ -46,7 +50,21 @@ public sealed class PostgresDatabaseCreator
             return;
         }
 
-        command.CommandText = $"CREATE DATABASE \"{databaseName}\"";
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        command.Parameters.Clear();
+        command.CommandText = $"CREATE DATABASE {QuoteIdentifier(databaseName)}";
+
+        try
+        {
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+        catch (PostgresException error) when (error.SqlState is PostgresErrorCodes.DuplicateDatabase or PostgresErrorCodes.UniqueViolation)
+        {
+            // Несколько экземпляров API стартуют одновременно: базу успел создать соседний — это не ошибка
+        }
     }
+
+    /// <summary>
+    /// Имя базы в кавычках идентификатора (CREATE DATABASE не принимает параметры)
+    /// </summary>
+    private static string QuoteIdentifier(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
 }

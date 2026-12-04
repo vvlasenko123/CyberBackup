@@ -67,6 +67,7 @@
     font-weight: 600;
     color: #8A94A6;
     letter-spacing: 0.08em;
+    text-transform: uppercase;
     margin: 0 0 8px 0;
 }
 
@@ -149,6 +150,7 @@
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.05em;
+    text-transform: uppercase;
     padding: 3px 10px;
     border-radius: 6px;
 }
@@ -190,137 +192,6 @@
     padding: 2px 8px;
     border: 1px solid #334155;
     border-radius: 4px;
-}
-
-/* Teacher reports table */
-.labs-reports-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    align-items: center;
-}
-
-.labs-reports-search {
-    flex: 1;
-    min-width: 0;
-    background: #111827;
-    border: 1px solid #1F2937;
-    border-radius: 10px;
-    padding: 9px 14px;
-    color: #fff;
-    font-size: 14px;
-    font-family: inherit;
-    outline: none;
-    transition: border-color 0.15s;
-}
-
-.labs-reports-search::placeholder {
-    color: #4B5563;
-}
-
-.labs-reports-search:focus {
-    border-color: #1D9BF0;
-}
-
-.labs-reports-status-select {
-    max-width: 100%;
-    background: #111827;
-    border: 1px solid #1F2937;
-    border-radius: 10px;
-    padding: 9px 14px;
-    color: #fff;
-    font-size: 14px;
-    font-family: inherit;
-    outline: none;
-    cursor: pointer;
-    appearance: none;
-    min-width: 160px;
-}
-
-.labs-reports-table-wrap {
-    border-radius: 14px;
-    overflow: hidden;
-    border: 1px solid #1F2937;
-}
-
-.labs-reports-table {
-    width: 100%;
-    border-collapse: collapse;
-    background: #111827;
-}
-
-.labs-reports-table thead tr {
-    border-bottom: 1px solid #1F2937;
-}
-
-.labs-reports-table th {
-    padding: 12px 16px;
-    text-align: left;
-    font-size: 12px;
-    font-weight: 600;
-    color: #8A94A6;
-    letter-spacing: 0.04em;
-    white-space: nowrap;
-}
-
-.labs-reports-table td {
-    padding: 14px 16px;
-    font-size: 14px;
-    color: #E2E8F0;
-    border-bottom: 1px solid #1A2232;
-}
-
-.labs-reports-row {
-    cursor: pointer;
-    transition: background 0.15s;
-}
-
-.labs-reports-row:hover {
-    background: #162030;
-}
-
-.labs-reports-row:last-child td {
-    border-bottom: none;
-}
-
-.labs-reports-cell--student {
-    font-weight: 500;
-    color: #fff;
-}
-
-.labs-reports-cell--muted {
-    color: #8A94A6;
-}
-
-.labs-report-status {
-    display: inline-block;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 10px;
-    border-radius: 6px;
-    letter-spacing: 0.03em;
-    white-space: nowrap;
-}
-
-.labs-report-status--notsubmitted {
-    background: rgba(75, 85, 99, 0.3);
-    color: #9CA3AF;
-}
-
-.labs-report-status--submitted,
-.labs-report-status--underreview {
-    background: rgba(29, 155, 240, 0.15);
-    color: #1D9BF0;
-}
-
-.labs-report-status--revision {
-    background: rgba(245, 158, 11, 0.15);
-    color: #F59E0B;
-}
-
-.labs-report-status--accepted {
-    background: rgba(34, 197, 94, 0.15);
-    color: #22C55E;
 }
 
 .labs-teacher-toolbar {
@@ -392,23 +263,65 @@
 }
 
 .labs-teacher-lab-card {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 14px;
+    row-gap: 10px;
+    align-items: start;
     padding: 16px 20px;
     background: #111827;
     border: 1px solid #1F2937;
     border-radius: 12px;
-    cursor: pointer;
     text-align: left;
     width: 100%;
-    transition: all 0.15s;
+    box-sizing: border-box;
+    transition: background 150ms, border-color 150ms;
     font-family: inherit;
 }
 
-.labs-teacher-lab-card:hover {
+.labs-teacher-lab-card:hover,
+.labs-teacher-lab-card:focus-within {
     background: #162030;
     border-color: #1D9BF0;
+}
+
+.labs-teacher-lab-card--archived {
+    border-style: dashed;
+}
+
+.labs-teacher-lab-check {
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+    accent-color: #1D9BF0;
+    cursor: pointer;
+}
+
+.labs-teacher-lab-open {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.labs-teacher-lab-open:focus-visible {
+    outline: 2px solid #60A5FA;
+    outline-offset: 4px;
+    border-radius: 6px;
+}
+
+.labs-teacher-lab-actions {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 .labs-teacher-lab-header {
@@ -444,6 +357,7 @@
 
 .labs-teacher-lab-desc {
     font-size: 13px;
+    overflow-wrap: anywhere;
     color: #8A94A6;
     margin: 0;
     line-height: 1.5;
@@ -472,3 +386,490 @@
     font-size: 12px;
     color: #F59E0B;
 }
+
+.labs-teacher-lab-badge--archived {
+    background: rgba(148, 163, 184, 0.14);
+    color: #CBD5E1;
+}
+
+.labs-teacher-lab-deadline,
+.labs-teacher-lab-copy {
+    font-size: 12px;
+    color: #CBD5E1;
+    background: #1A2232;
+    padding: 2px 8px;
+    border-radius: 5px;
+}
+
+.labs-teacher-lab-copy {
+    color: #93C5FD;
+    background: rgba(29, 155, 240, 0.12);
+}
+
+/* Архив, копирование и выбор (CB-21) */
+.labs-teacher-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.labs-teacher-panel[aria-busy='true'] .labs-teacher-labs-list {
+    opacity: 0.6;
+    transition: opacity 150ms;
+}
+
+.labs-teacher-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.labs-teacher-segmented {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    background: #111827;
+    border: 1px solid #1F2937;
+    border-radius: 10px;
+}
+
+.labs-teacher-segment {
+    min-height: 32px;
+    padding: 6px 16px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: #8A94A6;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.labs-teacher-segment:hover { color: #E2E8F0; }
+.labs-teacher-segment--active { background: #1D2D44; color: #fff; }
+.labs-teacher-segment:focus-visible { outline: 2px solid #60A5FA; outline-offset: 2px; }
+
+.labs-teacher-select-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #CBD5E1;
+    cursor: pointer;
+}
+
+.labs-teacher-select-all input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: #1D9BF0;
+}
+
+.labs-teacher-action {
+    min-height: 32px;
+    padding: 6px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: transparent;
+    color: #E2E8F0;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 150ms, border-color 150ms;
+}
+
+.labs-teacher-action:hover:not(:disabled) { background: #1A2232; border-color: #475569; }
+.labs-teacher-action:focus-visible { outline: 2px solid #60A5FA; outline-offset: 2px; }
+.labs-teacher-action:disabled { opacity: 0.55; cursor: not-allowed; }
+.labs-teacher-action--primary { background: #1D9BF0; border-color: #1D9BF0; color: #fff; }
+.labs-teacher-action--primary:hover:not(:disabled) { background: #1A8CD8; border-color: #1A8CD8; }
+.labs-teacher-action--danger { color: #FCA5A5; border-color: rgba(239, 68, 68, 0.45); }
+.labs-teacher-action--danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.1); border-color: #EF4444; }
+
+.labs-teacher-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border: 1px solid rgba(34, 197, 94, 0.35);
+    border-radius: 10px;
+    background: rgba(34, 197, 94, 0.08);
+    color: #BBF7D0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.labs-teacher-notice-close {
+    flex: none;
+    min-height: 32px;
+    padding: 4px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.labs-teacher-more {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.labs-teacher-bulkbar {
+    position: sticky;
+    bottom: 16px;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    background: #131B27;
+    border: 1px solid #1D9BF0;
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.labs-teacher-bulkbar-count {
+    margin-right: auto;
+    font-size: 14px;
+    font-weight: 600;
+    color: #fff;
+}
+
+.labs-teacher-bulkbar-hint {
+    font-size: 13px;
+    color: var(--danger-text, #FCA5A5);
+}
+
+@media (max-width: 640px) {
+    .labs-teacher-lab-card { padding: 14px 16px; column-gap: 12px; }
+    .labs-teacher-lab-header { flex-wrap: wrap; }
+    .labs-teacher-lab-actions { grid-column: 1 / -1; }
+    .labs-teacher-lab-actions .labs-teacher-action { flex: 1 1 auto; }
+    .labs-teacher-action,
+    .labs-teacher-segment,
+    .labs-teacher-notice-close { min-height: 44px; }
+    .labs-teacher-lab-check,
+    .labs-teacher-select-all input { width: 24px; height: 24px; }
+    .labs-teacher-bulkbar {
+        bottom: 0;
+        border-radius: 12px 12px 0 0;
+        padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    }
+    .labs-teacher-bulkbar .labs-teacher-action { flex: 1 1 40%; }
+    .labs-teacher-bulkbar-count { flex-basis: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .labs-teacher-lab-card,
+    .labs-teacher-action,
+    .labs-teacher-panel[aria-busy='true'] .labs-teacher-labs-list { transition: none; }
+}
+
+/* ── Список студента (CB-23, макет 120): поиск, статус и срок ───────────────── */
+.labs-page--student {
+    counter-reset: labs-block;
+}
+
+.labs-page--student .labs-block {
+    counter-increment: labs-block;
+}
+
+.labs-page--student .labs-block-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.labs-page--student .labs-item {
+    box-sizing: border-box;
+}
+
+/* Индикатор «в работе» — ровно 24 px вместе с рамкой, как остальные значки статуса */
+.labs-page--student .labs-item-spinner {
+    box-sizing: border-box;
+}
+
+.labs-page--student a.labs-item {
+    color: inherit;
+    text-decoration: none;
+}
+
+.labs-page--student .labs-block-list > li:last-child .labs-item {
+    border-bottom: none;
+}
+
+.labs-page--student .labs-item:focus-visible {
+    outline: 2px solid #60A5FA;
+    outline-offset: -2px;
+}
+
+.labs-item--overdue {
+    box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.labs-item-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+    row-gap: 2px;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.labs-item-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.labs-item-chevron {
+    display: none;
+}
+
+.labs-tone--muted { color: var(--mobile-muted); }
+.labs-tone--info { color: #8EC5FF; }
+.labs-tone--success { color: var(--mobile-success); }
+.labs-tone--warning { color: var(--mobile-warning); }
+.labs-tone--danger { color: var(--danger-text); }
+
+.labs-page-note {
+    margin: 0;
+    color: var(--mobile-warning);
+    font-size: 14px;
+}
+
+.labs-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    max-width: 440px;
+    color: var(--mobile-muted);
+}
+
+.labs-search > svg {
+    position: absolute;
+    left: 14px;
+    pointer-events: none;
+}
+
+.labs-search-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.labs-search-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px 10px 44px;
+    border: 1px solid #1F2937;
+    border-radius: 12px;
+    background: #111827;
+    color: #fff;
+    font: 15px/1.3 var(--font-body);
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.labs-search-input::placeholder {
+    color: var(--mobile-muted);
+}
+
+.labs-search-input:focus-visible {
+    outline: 2px solid #60A5FA;
+    outline-offset: 1px;
+}
+
+.labs-search-skeleton {
+    display: block;
+    max-width: 440px;
+    border-radius: 12px;
+}
+
+.labs-empty--student {
+    flex-direction: column;
+    gap: 8px;
+    height: auto;
+    min-height: 200px;
+    padding: 24px;
+    text-align: center;
+}
+
+.labs-empty-title {
+    margin: 0;
+    color: #E5E7EB;
+    font-size: 16px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.labs-empty-hint {
+    margin: 0;
+    color: var(--mobile-muted);
+    font-size: 14px;
+}
+
+.labs-empty-action {
+    min-height: 44px;
+    margin-top: 4px;
+    padding: 10px 18px;
+    border: 1px solid var(--mobile-border);
+    border-radius: 12px;
+    background: var(--mobile-card);
+    color: #F3F4F6;
+    font: 600 15px/1.2 var(--font-body);
+    cursor: pointer;
+}
+
+/* Телефон: работы — отдельные карточки, блоки нумеруются «01 / Веб-безопасность», подробности в три строки */
+@media (max-width: 767.98px) {
+    .labs-page--student {
+        gap: 16px;
+    }
+
+    .labs-page--student .labs-page-subtitle {
+        margin-top: -4px;
+        font-size: 15px;
+    }
+
+    .labs-search {
+        max-width: none;
+    }
+
+    .labs-search-input {
+        min-height: 52px;
+        border-color: transparent;
+        border-radius: 14px;
+        background: var(--mobile-card);
+        font-size: 16px;
+    }
+
+    .labs-search-skeleton {
+        max-width: none;
+        border-radius: 14px;
+    }
+
+    .labs-page--student .labs-block-title {
+        margin-bottom: 10px;
+        font-size: 15px;
+        font-weight: 500;
+        letter-spacing: 0;
+        text-transform: none;
+    }
+
+    .labs-page--student .labs-block-title::before {
+        content: counter(labs-block, decimal-leading-zero) ' / ';
+    }
+
+    .labs-page--student .labs-block-list {
+        gap: 12px;
+        border: none;
+        border-radius: 0;
+        overflow: visible;
+    }
+
+    .labs-page--student .labs-item {
+        align-items: center;
+        gap: 14px;
+        min-height: 88px;
+        padding: 16px 14px 16px 16px;
+        border: none;
+        border-radius: 16px;
+        background: var(--mobile-card);
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .labs-page--student .labs-item:hover {
+        background: var(--mobile-card);
+    }
+
+    .labs-page--student .labs-item:active {
+        background: #252E3A;
+    }
+
+    .labs-page--student .labs-item-info {
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        gap: 6px;
+    }
+
+    .labs-page--student .labs-item-main {
+        display: contents;
+    }
+
+    .labs-page--student .labs-item-title {
+        order: 1;
+        max-width: 100%;
+        font-size: 17px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .labs-page--student .labs-item-meta {
+        order: 2;
+        gap: 0;
+        flex-wrap: wrap;
+        color: var(--mobile-muted);
+        font-size: 15px;
+    }
+
+    .labs-page--student .labs-item-state {
+        order: 3;
+        flex-direction: column;
+        align-items: flex-start;
+        font-size: 15px;
+    }
+
+    .labs-page--student .labs-item-difficulty {
+        padding: 0;
+        background: none;
+        color: var(--mobile-muted);
+        font-size: 15px;
+        font-weight: 400;
+        letter-spacing: 0;
+        text-transform: none;
+    }
+
+    .labs-page--student .labs-item-points {
+        font-size: 15px;
+    }
+
+    .labs-page--student .labs-item-points::before {
+        content: '\00a0·\00a0';
+        color: var(--mobile-muted);
+        font-weight: 400;
+    }
+
+    .labs-page--student .labs-item-chevron {
+        display: flex;
+        flex-shrink: 0;
+        color: var(--mobile-muted);
+    }
+
+    .labs-item--overdue {
+        box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.45);
+    }
+}
+
+/* Ссылка на очередь «Проверка» на месте прежней вкладки отчётов */
+.labs-teacher-tab--link { color: var(--link); }
+.labs-teacher-tab--link:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }

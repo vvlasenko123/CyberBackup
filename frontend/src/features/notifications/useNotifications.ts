@@ -123,6 +123,8 @@ export function useNotifications() {
         };
 
         ws.onerror = ev => {
+            // Сокет, закрытый при размонтировании (StrictMode, уход со страницы), — не ошибка
+            if (destroyed.current) return;
             console.error('[SignalR] WebSocket error', ev);
             ws.close();
         };
@@ -173,7 +175,19 @@ export function useNotifications() {
                 clearInterval(pingRef.current);
             }
 
-            wsRef.current?.close();
+            const ws = wsRef.current;
+            if (ws) {
+                // Обработчики снимаются до close(), а сокет, который ещё соединяется, закрывается после открытия:
+                // close() в состоянии CONNECTING браузеры пишут в консоль как ошибку (StrictMode, быстрый уход со страницы)
+                ws.onmessage = null;
+                ws.onerror = null;
+                ws.onclose = null;
+                if (ws.readyState === WebSocket.CONNECTING) ws.onopen = () => ws.close();
+                else {
+                    ws.onopen = null;
+                    ws.close();
+                }
+            }
         };
     }, [connect]);
 

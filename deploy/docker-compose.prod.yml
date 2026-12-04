@@ -7,6 +7,7 @@ x-logging: &default-logging
 services:
     postgres:
         image: postgres:16-alpine
+        command: ["postgres", "-c", "max_connections=${POSTGRES_MAX_CONNECTIONS:-100}"]
         restart: unless-stopped
         logging: *default-logging
         environment:
@@ -59,10 +60,18 @@ services:
             - ASPNETCORE_URLS=http://+:8080
             - ASPNETCORE_ENVIRONMENT=Production
 
-            - PostgresOptions__ConnectionString=Host=postgres;Port=5432;Username=${POSTGRES_USER:?POSTGRES_USER is required};Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required};Database=${POSTGRES_DB:?POSTGRES_DB is required};Pooling=true;Minimum Pool Size=0;Maximum Pool Size=100;
+            # CB-13: pool per API instance stays below PostgreSQL max_connections (instances x pool + reserve for psql,
+            # migrations and probes); a busy pool makes requests wait up to Timeout seconds instead of 53300 errors.
+            # Max Auto Prepare keeps hot statements prepared per connection (no re-planning); 0 turns it off,
+            # and it must be 0 behind PgBouncer in transaction mode older than 1.21.
+            - PostgresOptions__ConnectionString=Host=postgres;Port=5432;Username=${POSTGRES_USER:?POSTGRES_USER is required};Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required};Database=${POSTGRES_DB:?POSTGRES_DB is required};Pooling=true;Minimum Pool Size=0;Maximum Pool Size=${POSTGRES_MAX_POOL_SIZE:-40};Timeout=${POSTGRES_POOL_TIMEOUT_SECONDS:-15};Max Auto Prepare=${POSTGRES_MAX_AUTO_PREPARE:-20};Auto Prepare Min Usages=2;
             - PostgresOptions__AutoMigration=${POSTGRES_AUTO_MIGRATION:-true}
 
             - CyberCorsOptions__Origins__0=${CYBER_CORS_ORIGIN:?CYBER_CORS_ORIGIN is required}
+
+            # Client IP behind a reverse proxy: empty values trust loopback and Docker networks (172.16.0.0/12) only
+            - TrustedProxyOptions__KnownNetworks__0=${TRUSTED_PROXY_NETWORK:-}
+            - TrustedProxyOptions__KnownProxies__0=${TRUSTED_PROXY_ADDRESS:-}
 
             - JwtOptions__Issuer=${JWT_ISSUER:-cyberbackup}
             - JwtOptions__Audience=${JWT_AUDIENCE:-cyberbackup-api}
@@ -82,11 +91,24 @@ services:
             - SmtpOptions__FromName=${SMTP_FROM_NAME:-CyberBackup}
             - SmtpOptions__TimeoutSeconds=${SMTP_TIMEOUT_SECONDS:-30}
 
+            # Links in password reset and email confirmation letters (CB-20). Defaults to the frontend origin;
+            # with SMTP enabled the API refuses to start if it is localhost or not HTTPS.
+            - AccountEmailOptions__PublicAppUrl=${PUBLIC_APP_URL:-${CYBER_CORS_ORIGIN}}
+
+            # AES-256-GCM key for queued email bodies (one-time links). With SMTP enabled the API refuses to start without it.
+            - EmailOutboxOptions__BodyEncryptionKey=${EMAIL_OUTBOX_KEY:-}
+
+            # Auth cookies: Secure is always on outside Development. Lax/Strict when the API is proxied on the frontend origin.
+            - AuthCookieOptions__SameSite=${AUTH_COOKIE_SAMESITE:-None}
+
             - AuthTokenOptions__ClientId=${AUTH_TOKEN_CLIENT_ID:-web-client}
             - AuthTokenOptions__Scopes__0=${AUTH_TOKEN_SCOPE:-identity}
 
             - PasswordHashOptions__Pepper=${PASSWORD_HASH_PEPPER:?PASSWORD_HASH_PEPPER is required}
             - PasswordHashOptions__WorkFactor=${PASSWORD_HASH_WORK_FACTOR:-12}
+
+            - PersonalFlagOptions__StandKeySecret=${PERSONAL_FLAG_STAND_KEY_SECRET:-}
+            - PersonalFlagOptions__SecretEncryptionKey=${PERSONAL_FLAG_SECRET_ENCRYPTION_KEY:-}
 
             - SuperAdminOptions__Email=${SUPERADMIN_EMAIL:?SUPERADMIN_EMAIL is required}
             - SuperAdminOptions__Password=${SUPERADMIN_PASSWORD:?SUPERADMIN_PASSWORD is required}
@@ -97,6 +119,13 @@ services:
             - MinioOptions__SecretKey=${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
             - MinioOptions__BucketName=${MINIO_BUCKET_NAME:-cyberbackup}
             - MinioOptions__UseSsl=${MINIO_USE_SSL:-false}
+
+            # CB-11: OpenTelemetry export, off by default. Add -f deploy/docker-compose.observability.yml to run the
+            # collector, Prometheus, Tempo, Loki and Grafana next to the stack (loopback ports only), or point
+            # OBSERVABILITY_OTLP_ENDPOINT at an existing collector and set OBSERVABILITY_ENABLED=true.
+            - ObservabilityOptions__Enabled=${OBSERVABILITY_ENABLED:-false}
+            - ObservabilityOptions__OtlpEndpoint=${OBSERVABILITY_OTLP_ENDPOINT:-http://otel-collector:4317}
+            - ObservabilityOptions__TraceSampleRatio=${OBS_TRACE_SAMPLE_RATIO:-1.0}
         depends_on:
             postgres:
                 condition: service_healthy

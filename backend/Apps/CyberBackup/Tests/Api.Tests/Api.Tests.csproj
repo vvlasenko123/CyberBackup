@@ -8,10 +8,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" Version="6.0.4">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
     <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.7" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="Moq" Version="4.20.72" />
@@ -19,9 +15,21 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <!-- Сбор покрытия Application (CB-7): только тестовый проект, в продукт не попадает -->
+    <PackageReference Include="coverlet.collector" Version="10.0.1">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../Api/Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Общие in-memory фейки CB-20 (токены из писем, очередь, счётчики) -->
+    <Compile Include="../Support/AccountEmailFakes.cs" Link="Support/AccountEmailFakes.cs" />
+    <!-- CB-11: слушатель метрик и журналов -->
+    <Compile Include="../Support/TelemetryFakes.cs" Link="Support/TelemetryFakes.cs" />
   </ItemGroup>
 </Project>

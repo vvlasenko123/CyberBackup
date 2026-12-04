@@ -33,10 +33,12 @@ internal sealed class MinioTestHandler(byte[] content) : HttpMessageHandler
         var response = new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request };
         if (request.Method == HttpMethod.Head)
         {
-            response.Content = new ByteArrayContent([]);
-            response.Content.Headers.ContentLength = content.Length;
+            // Как MinIO RELEASE.2025-10-15 со стенда: HEAD с Range отвечает 206 без тела, а SDK 7.0 считает это ошибкой
+            // (PartialContentException в StatObject перед ranged GetObject) — так на стенде падала выдача отчётов (CB-4)
             if (request.Headers.Range is not null)
                 response.StatusCode = HttpStatusCode.PartialContent;
+            response.Content = new ByteArrayContent([]);
+            response.Content.Headers.ContentLength = content.Length;
         }
         else
         {

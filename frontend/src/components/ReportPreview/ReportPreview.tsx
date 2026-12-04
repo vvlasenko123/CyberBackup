@@ -1,91 +1,76 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import axiosInstance from '../../utils/axiosInstance';
+import { Skeleton, SkeletonRegion } from '../Skeleton/Skeleton';
 import './ReportPreview.css';
 
-type Props = { url: string; filename: string };
-type Preview = { kind: 'pdf'; url: string } | { kind: 'image'; url: string } | { kind: 'docx'; html: string };
+// Просмотрщик (и через него docx-preview) — отдельный чанк: кнопка в основном бандле весит несколько байт
+const ReportViewer = lazy(() => import('./ReportViewer'));
 
-const IMAGE_TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif' };
+const PREVIEW_TEXT = {
+    open: 'Предпросмотр',
+    close: 'Закрыть',
+    loading: 'Открываем просмотр…',
+} as const;
 
-const DOCX_POLICY = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+type Props = {
+    url: string;
+    filename: string;
+    /** Скачать оригинал из окна просмотра. */
+    onDownload?: () => void;
+    /** Текст кнопки, по умолчанию «Предпросмотр». */
+    label?: string;
+    className?: string;
+    /** Вызывается после закрытия окна — например, чтобы вернуть фокус. */
+    onClose?: () => void;
+};
 
-function PreviewDialog({ url, filename, onClose }: Props & { onClose: () => void }) {
+export function ViewerFallback() {
+    return <SkeletonRegion className="report-viewer__loading report-viewer__loading--static" label={PREVIEW_TEXT.loading}>
+        <div className="report-viewer__page">
+            <Skeleton width="45%" height={20} />
+            <Skeleton height={14} />
+            <Skeleton width="80%" height={14} />
+            <Skeleton height={160} />
+        </div>
+    </SkeletonRegion>;
+}
+
+function PreviewDialog({ url, filename, onDownload, onClose }: Props & { onClose: () => void }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const titleId = useId();
-    const [preview, setPreview] = useState<Preview | null>(null);
-    const [error, setError] = useState(false);
-    const [imageReady, setImageReady] = useState(false);
-    const extension = filename.split('.').pop()?.toLowerCase();
-    const imageType = IMAGE_TYPES[extension ?? ''];
-    const supported = extension === 'pdf' || extension === 'docx' || Boolean(imageType);
 
     useEffect(() => {
         dialog.current?.showModal();
     }, []);
 
-    useEffect(() => {
-        if (!supported) return;
-        const controller = new AbortController();
-        let objectUrl: string | undefined;
-        async function load() {
-            try {
-                const response = await axiosInstance.get<ArrayBuffer>(url, {
-                    responseType: 'arraybuffer', signal: controller.signal,
-                });
-                if (controller.signal.aborted) return;
-                if (imageType || extension === 'pdf') {
-                    objectUrl = URL.createObjectURL(new Blob([response.data], { type: imageType || 'application/pdf' }));
-                    setPreview({ kind: imageType ? 'image' : 'pdf', url: objectUrl });
-                } else {
-                    const { renderAsync } = await import('docx-preview');
-                    if (controller.signal.aborted) return;
-                    // Render off-document; the result is displayed only in a sandboxed frame.
-                    const container = document.createElement('div');
-                    await renderAsync(response.data, container, undefined, {
-                        useBase64URL: true, renderAltChunks: false,
-                    });
-                    if (controller.signal.aborted) return;
-                    setPreview({ kind: 'docx', html: `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${DOCX_POLICY}"><style>body{margin:0} .docx-wrapper{padding:16px!important}</style></head><body>${container.innerHTML}</body></html>` });
-                }
-            } catch {
-                if (!controller.signal.aborted) setError(true);
-            }
-        }
-        void load();
-        return () => {
-            controller.abort();
-            if (objectUrl) URL.revokeObjectURL(objectUrl);
-        };
-    }, [url, extension, supported, imageType]);
-
-    const loading = supported && !error && (!preview || (preview.kind === 'image' && !imageReady));
-
-    return createPortal(<dialog ref={dialog} className="report-preview-dialog" aria-labelledby={titleId} onCancel={onClose}>
+    return createPortal(<dialog ref={dialog} className="report-preview-dialog" aria-labelledby={titleId}
+        onCancel={event => { event.preventDefault(); onClose(); }}
+        onClick={event => { if (event.target === dialog.current) onClose(); }}>
         <header className="report-preview-header">
             <h2 id={titleId}>{filename}</h2>
-            <button type="button" onClick={onClose} autoFocus>Закрыть</button>
+            <button type="button" onClick={onClose} autoFocus>{PREVIEW_TEXT.close}</button>
         </header>
-        <div className="report-preview-content" aria-busy={loading}>
-            {loading && <div className="report-preview-loading" role="status">
-                <span className="report-preview-spinner" aria-hidden="true" />
-                <span>Загрузка {imageType ? 'изображения' : 'документа'}…</span>
-            </div>}
-            {!supported ? <p role="status">Предпросмотр этого формата недоступен. Скачайте файл или загрузите отчёт в формате PDF или DOCX.</p>
-                : error ? <p role="alert">Не удалось открыть {imageType ? 'изображение' : 'документ'}. Закройте просмотр и попробуйте ещё раз или скачайте файл.</p>
-                    : preview?.kind === 'image' ? <img className="report-preview-image" src={preview.url} alt={filename}
-                        onLoad={() => setImageReady(true)} onError={() => setError(true)} />
-                        : preview?.kind === 'pdf' ? <iframe className="report-preview-frame" title={`Предпросмотр: ${filename}`} src={preview.url} />
-                            : preview?.kind === 'docx' ? <iframe className="report-preview-frame" title={`Предпросмотр: ${filename}`} sandbox="" srcDoc={preview.html} /> : null}
-        </div>
-        {preview && preview.kind !== 'image' && <p className="report-preview-hint">Если документ отображается некорректно, скачайте оригинал.</p>}
+        <Suspense fallback={<div className="report-preview-content"><ViewerFallback /></div>}>
+            <ReportViewer url={url} filename={filename} onDownload={onDownload} layout="dialog" />
+        </Suspense>
     </dialog>, document.body);
 }
 
-export function ReportPreview({ url, filename }: Props) {
+/**
+ * Кнопка «Предпросмотр» и модальное окно просмотра (PDF, DOCX, изображения — лайтбокс).
+ * Файл запрашивается только при открытии; при закрытии запрос отменяется, фокус возвращается на кнопку.
+ */
+export function ReportPreview({ url, filename, onDownload, label = PREVIEW_TEXT.open, className, onClose }: Props) {
     const [open, setOpen] = useState(false);
+    const button = useRef<HTMLButtonElement>(null);
+    const close = () => {
+        setOpen(false);
+        button.current?.focus();
+        onClose?.();
+    };
     return <>
-        <button type="button" className="report-preview-button" onClick={() => setOpen(true)}>Предпросмотр</button>
-        {open && <PreviewDialog url={url} filename={filename} onClose={() => setOpen(false)} />}
+        <button ref={button} type="button" className={['report-preview-button', className].filter(Boolean).join(' ')}
+            aria-haspopup="dialog" onClick={() => setOpen(true)}>{label}</button>
+        {open && <PreviewDialog url={url} filename={filename} onDownload={onDownload} onClose={close} />}
     </>;
 }

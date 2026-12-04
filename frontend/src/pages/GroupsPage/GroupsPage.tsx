@@ -2,7 +2,32 @@ import { Skeleton, SkeletonRegion, TableSkeleton } from '../../components/Skelet
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
+import { ConfirmDialog } from '../../components/Dialog/ConfirmDialog';
+import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
 import './GroupsPage.css';
+
+type GroupsPageResponse = {
+    items: GroupListItem[];
+    totalCount: number;
+};
+
+/** Группы грузятся страницами: список растёт кнопкой «Показать ещё» */
+export const GROUPS_PAGE_SIZE = 30;
+
+const TEXT = {
+    loadError: 'Не удалось загрузить группы. Проверьте соединение и попробуйте ещё раз.',
+    retry: 'Повторить',
+    more: 'Показать ещё',
+    loadingMore: 'Загрузка…',
+    moreError: 'Не удалось загрузить следующие группы. Попробуйте ещё раз.',
+    shown: (shown: number, total: number) => `Показано ${shown} из ${total}`,
+};
+
+function fetchGroupsPage(page: number, signal?: AbortSignal) {
+    return axiosInstance
+        .get<GroupsPageResponse>('/public/api/v1/admin/groups', { params: { page, pageSize: GROUPS_PAGE_SIZE }, signal })
+        .then(res => res.data);
+}
 
 type GroupListItem = {
     id: string;
@@ -15,7 +40,12 @@ type GroupListItem = {
 const GroupsPage = () => {
     const navigate = useNavigate();
     const [groups, setGroups] = useState<GroupListItem[]>([]);
+    const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [nextPage, setNextPage] = useState(2);
+    const [reload, setReload] = useState(0);
     const [modalOpen, setModalOpen] = useState(false);
     const [newGroupName, setNewGroupName] = useState('');
     const [creating, setCreating] = useState(false);
@@ -24,18 +54,48 @@ const GroupsPage = () => {
     const [renameValue, setRenameValue] = useState('');
     const inputRef = useRef<HTMLInputElement>(null);
 
-    const fetchGroups = async () => {
-        try {
-            const res = await axiosInstance.get<GroupListItem[]>('/public/api/v1/admin/groups');
-            setGroups(res.data);
-        } catch {
-            // ignore
-        } finally {
-            setLoading(false);
-        }
+    // Первая страница; при создании группы и по «Повторить» список перечитывается с начала
+    useEffect(() => {
+        const controller = new AbortController();
+        fetchGroupsPage(1, controller.signal)
+            .then(data => {
+                setGroups(data.items);
+                setTotal(data.totalCount);
+                setNextPage(2);
+                setLoadError(null);
+            })
+            .catch(() => {
+                if (!controller.signal.aborted) setLoadError(TEXT.loadError);
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) setLoading(false);
+            });
+        return () => controller.abort();
+    }, [reload]);
+
+    const retry = () => {
+        setLoading(true);
+        setReload(r => r + 1);
     };
 
-    useEffect(() => { fetchGroups(); }, []);
+    const loadMore = async () => {
+        if (loadingMore) return;
+        setLoadingMore(true);
+        setError(null);
+        try {
+            const data = await fetchGroupsPage(nextPage);
+            setGroups(prev => {
+                const known = new Set(prev.map(g => g.id));
+                return [...prev, ...data.items.filter(g => !known.has(g.id))];
+            });
+            setTotal(data.totalCount);
+            setNextPage(p => p + 1);
+        } catch {
+            setError(TEXT.moreError);
+        } finally {
+            setLoadingMore(false);
+        }
+    };
 
     const openModal = () => {
         setNewGroupName('');
@@ -59,7 +119,7 @@ const GroupsPage = () => {
             await axiosInstance.post('/public/api/v1/admin/groups', { name: newGroupName.trim() });
             setModalOpen(false);
             setNewGroupName('');
-            await fetchGroups();
+            setReload(r => r + 1);
         } catch {
             setError('Не удалось создать группу');
         } finally {
@@ -90,13 +150,29 @@ const GroupsPage = () => {
         }
     };
 
-    const handleDelete = async (groupId: string, groupName: string) => {
-        if (!confirm(`Удалить группу «${groupName}»? Студенты и преподаватели будут откреплены.`)) return;
+    // Удаление — через общий Dialog вместо системного confirm() (А7)
+    const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState<ApiErrorInfo | null>(null);
+
+    const handleDelete = (groupId: string, groupName: string) => {
+        setDeleteError(null);
+        setPendingDelete({ id: groupId, name: groupName });
+    };
+
+    const confirmDelete = async () => {
+        if (!pendingDelete || deleting) return;
+        setDeleting(true);
+        setDeleteError(null);
         try {
-            await axiosInstance.delete(`/public/api/v1/admin/groups/${groupId}`);
-            setGroups(prev => prev.filter(g => g.id !== groupId));
-        } catch {
-            setError('Не удалось удалить группу');
+            await axiosInstance.delete(`/public/api/v1/admin/groups/${pendingDelete.id}`);
+            setGroups(prev => prev.filter(g => g.id !== pendingDelete.id));
+            setTotal(t => Math.max(0, t - 1));
+            setPendingDelete(null);
+        } catch (err) {
+            setDeleteError(parseApiError(err, { fallback: 'Не удалось удалить группу. Проверьте соединение и попробуйте снова.' }));
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -113,9 +189,14 @@ const GroupsPage = () => {
                 </button>
             </div>
 
-            {error && !modalOpen && <div className="groups-error">{error}</div>}
+            {error && !modalOpen && <div className="groups-error" role="alert">{error}</div>}
 
-            {groups.length === 0 ? (
+            {loadError ? (
+                <div className="groups-error" role="alert">
+                    {loadError}{' '}
+                    <button type="button" className="groups-rename-btn" onClick={retry}>{TEXT.retry}</button>
+                </div>
+            ) : groups.length === 0 ? (
                 <div className="groups-empty">Групп ещё нет. Создайте первую группу.</div>
             ) : (
                 <div className="groups-table-wrap">
@@ -192,17 +273,33 @@ const GroupsPage = () => {
                             ))}
                         </tbody>
                     </table>
+                    {groups.length < total && (
+                        <div className="groups-more">
+                            <span className="groups-more__info">{TEXT.shown(groups.length, total)}</span>
+                            <button
+                                type="button"
+                                className="groups-more__btn"
+                                onClick={loadMore}
+                                disabled={loadingMore}
+                                aria-busy={loadingMore}
+                            >
+                                {loadingMore ? TEXT.loadingMore : TEXT.more}
+                            </button>
+                        </div>
+                    )}
                 </div>
             )}
 
             {modalOpen && (
                 <div className="groups-modal-overlay" onClick={closeModal}>
-                    <div className="groups-modal" onClick={e => e.stopPropagation()}>
-                        <h3 className="groups-modal-title">Новая группа</h3>
+                    <div className="groups-modal" role="dialog" aria-modal="true" aria-labelledby="groups-modal-title"
+                        onClick={e => e.stopPropagation()}>
+                        <h3 className="groups-modal-title" id="groups-modal-title">Новая группа</h3>
                         <input
                             ref={inputRef}
                             className="groups-modal-input"
                             type="text"
+                            aria-label="Название группы"
                             placeholder="Например: РИ-111111"
                             value={newGroupName}
                             onChange={e => setNewGroupName(e.target.value)}
@@ -226,6 +323,12 @@ const GroupsPage = () => {
                         </div>
                     </div>
                 </div>
+            )}
+            {pendingDelete && (
+                <ConfirmDialog title="Удалить группу?" danger busy={deleting} error={deleteError}
+                    description={`Группа «${pendingDelete.name}» будет удалена, студенты и преподаватели — откреплены от неё. Вернуть группу будет нельзя.`}
+                    confirmLabel="Удалить" busyLabel="Удаляем…"
+                    onConfirm={() => void confirmDelete()} onCancel={() => setPendingDelete(null)} />
             )}
         </div>
     );

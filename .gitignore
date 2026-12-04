@@ -10,8 +10,9 @@ Thumbs.db
 .env.local
 .env.*.local
 
-# Local documentation and audit artifacts
-/docs/
+# Local documentation and audit artifacts; only the team documentation in docs/dev is tracked
+/docs/*
+!/docs/dev/
 
 # .NET
 .vs/
@@ -67,3 +68,11 @@ dist
 dist-ssr
 *.local
 frontend/coverage/
+frontend/test-results/
+frontend/playwright-report/
+
+# Покрытие Application (CB-7): в git только сводка backend/docs/coverage/README.md
+/backend/docs/coverage/raw/
+/backend/docs/coverage/report/
+/backend/docs/coverage/backend/
+/backend/docs/coverage/.tools/

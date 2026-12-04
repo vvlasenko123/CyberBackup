@@ -1,0 +1,57 @@
+.copy-button {
+    /* Опора для скрытого статуса: иначе он встаёт по координатам документа и удлиняет страницу на телефоне */
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}
+
+.copy-button-action {
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #1F2937;
+    color: #E5E7EB;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+}
+
+.copy-button-action:hover {
+    background: #273449;
+    border-color: #1D9BF0;
+}
+
+.copy-button-action:focus-visible {
+    outline: 2px solid #1D9BF0;
+    outline-offset: 2px;
+}
+
+.copy-button-error {
+    color: #FCA5A5;
+    font-size: 13px;
+}
+
+.copy-button-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+    .copy-button-action {
+        min-height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .copy-button-action {
+        transition: none;
+    }
+}

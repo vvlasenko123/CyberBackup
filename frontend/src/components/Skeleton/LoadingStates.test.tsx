@@ -23,6 +23,7 @@ it('keeps all calendar cells mounted while events are loading', async () => {
         await request.promise;
         return HttpResponse.json([]);
     }));
+    server.use(http.get(`${API}/public/calendar/deadlines`, () => HttpResponse.json([])));
     const { container } = renderPage(<CalendarPage />);
     const cells = container.querySelectorAll('.cal-day').length;
     expect(cells).toBeGreaterThanOrEqual(28);
@@ -54,7 +55,8 @@ it('shows a pending user form immediately and does not reopen it after cancellat
     const request = pendingRequest();
     let started = false;
     server.use(
-        http.get(`${API}/public/api/v1/user/get-all`, () => HttpResponse.json([student])),
+        // UsersPage запрашивает страницу (page/pageSize) и получает { items, totalCount }
+        http.get(`${API}/public/api/v1/user/get-all`, () => HttpResponse.json({ items: [student], totalCount: 1, page: 1, pageSize: 15 })),
         http.get(`${API}/public/api/v1/admin/groups`, () => HttpResponse.json([])),
         http.get(`${API}/public/api/v1/user/get/${student.id}`, async () => {
             started = true;
@@ -64,7 +66,7 @@ it('shows a pending user form immediately and does not reopen it after cancellat
     );
     const { container } = renderPage(<UsersPage />);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Редактировать' }));
+    await user.click(await screen.findByRole('button', { name: `Изменить: ${student.fullName}` }));
     await waitFor(() => expect(started).toBe(true));
     expect(screen.getByText('Редактировать пользователя')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Сохранить' })).toBeDisabled();

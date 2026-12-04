@@ -22,7 +22,6 @@ using Infrastructure.Auth.Options;
 using Infrastructure.Auth.Services;
 using Infrastructure.Core.Controllers;
 using Infrastructure.Repositories;
-using Infrastucture.S3;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
@@ -122,7 +121,13 @@ public sealed class FilePreviewTests : IDisposable
                 services.AddSingleton(Mock.Of<INotificationPushService>());
                 services.AddSingleton(Mock.Of<IPostRepository>());
                 services.AddSingleton<ILaboratoryFlagHashService, LaboratoryFlagHashService>();
+                services.AddScoped<ILaboratoryFlagVerifier, LaboratoryFlagVerifier>();
+                services.AddSingleton(TimeProvider.System);
+                services.AddSingleton<IFlagAttemptLimiter, FlagAttemptLimiter>();
                 services.AddScoped<ILaboratoryReportUploadRequestFactory, LaboratoryReportUploadRequestFactory>();
+                // CB-18: сервису нужны ключи персональных флагов; здесь они не настроены — только общий флаг
+                services.AddSingleton<IPersonalFlagService>(
+                    new PersonalFlagService(Options.Create(new PersonalFlagOptions())));
                 services.AddScoped<ILaboratoryService, LaboratoryService>();
                 services.AddScoped<IQuestionService, QuestionService>();
             })
@@ -151,10 +156,85 @@ public sealed class FilePreviewTests : IDisposable
         Assert.Equal("application/pdf", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal("inline", response.Content.Headers.ContentDisposition?.DispositionType);
         Assert.Equal(_fileName, response.Content.Headers.ContentDisposition?.FileNameStar);
-        Assert.True(response.Headers.CacheControl?.NoStore);
+        // Версия файла неизменна: браузер хранит копию, но каждый раз сверяет её с сервером (проверка прав — на каждом запросе)
+        Assert.True(response.Headers.CacheControl?.NoCache);
         Assert.True(response.Headers.CacheControl?.Private);
+        Assert.NotNull(response.Headers.ETag);
         Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
         Assert.Equal(FileBytes, await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Theory]
+    [InlineData("student-report", "student")]
+    [InlineData("teacher-report", "teacher")]
+    [InlineData("student-attachment", "student")]
+    [InlineData("teacher-attachment", "teacher")]
+    public async Task Matching_validator_returns_not_modified_without_reading_storage(string route, string role)
+    {
+        string etag;
+        using (var first = await GetFile(route, role, inline: true))
+        {
+            etag = first.Headers.ETag!.Tag;
+        }
+
+        using var request = AuthorizedRequest(PathFor(route) + "?inline=true", role);
+        request.Headers.IfNoneMatch.Add(new EntityTagHeaderValue(etag));
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotModified, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsByteArrayAsync());
+        _reportStorage.Verify(x => x.CopyToAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.AtMostOnce);
+        _attachmentStorage.Verify(x => x.CopyToAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.AtMostOnce);
+    }
+
+    [Theory]
+    [InlineData("student-report", "student")]
+    [InlineData("teacher-report", "teacher")]
+    [InlineData("student-attachment", "student")]
+    [InlineData("teacher-attachment", "teacher")]
+    public async Task Cached_validator_does_not_bypass_resource_authorization(string route, string role)
+    {
+        using var request = AuthorizedRequest(PathFor(route) + "?inline=true", role, userId: Guid.NewGuid());
+        request.Headers.IfNoneMatch.Add(new EntityTagHeaderValue($"\"{(route.Contains("report") ? VersionId : AttachmentId):N}\""));
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        AssertStorageNotOpened();
+    }
+
+    [Theory]
+    [InlineData("student-report", "student")]
+    [InlineData("teacher-report", "teacher")]
+    [InlineData("student-attachment", "student")]
+    [InlineData("teacher-attachment", "teacher")]
+    public async Task Missing_storage_object_returns_coded_error_without_details(string route, string role)
+    {
+        var missing = new Minio.Exceptions.ObjectNotFoundException("reports/example", "Not found: bucket internal-bucket-name");
+        _reportStorage.Setup(x => x.CopyToAsync("reports/example", It.IsAny<Stream>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(missing);
+        _attachmentStorage.Setup(x => x.CopyToAsync("attachments/example", It.IsAny<Stream>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(missing);
+
+        using var response = await GetFile(route, role, inline: true);
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Contains("\"code\":\"server.internal_error\"", body);
+        Assert.DoesNotContain("internal-bucket-name", body);
+        Assert.False(response.Content.Headers.ContentDisposition?.DispositionType == "inline");
+    }
+
+    [Theory]
+    [InlineData("report\r\nSet-Cookie: x=1.pdf", "reportSet-Cookie x=1.pdf")]
+    [InlineData("..\\..\\отчёт\u202Efdp.pdf", "отчётfdp.pdf")]
+    public async Task Stored_unsafe_name_is_sanitized_in_content_disposition(string stored, string expected)
+    {
+        _fileName = stored;
+        using var response = await GetFile("teacher-report", "teacher");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(expected, response.Content.Headers.ContentDisposition?.FileNameStar);
+        Assert.DoesNotContain("Set-Cookie", string.Join(",", response.Headers.Select(h => h.Key)));
     }
 
     [Theory]
@@ -303,7 +383,7 @@ public sealed class FilePreviewTests : IDisposable
         const int length = 64 * 1024;
         _fileSizeBytes = 10 * 1024 * 1024;
         using var handler = new MinioTestHandler(new byte[_fileSizeBytes]);
-        using var transport = new HttpClient(new MinioMetadataResponseHandler(handler));
+        using var transport = new HttpClient(handler);
         var storage = handler.CreateStorage(transport);
         var reports = new LaboratoryReportFileStorage(storage);
         var attachments = new QuestionAttachmentStorage(storage);
@@ -332,6 +412,35 @@ public sealed class FilePreviewTests : IDisposable
         Assert.Equal(2 * length, handler.BytesRead);
         Assert.Equal($"bytes={2 * length}-{3 * length - 1}", handler.ObjectRanges[1]);
         Assert.Equal(2, handler.ObjectRanges.Count);
+    }
+
+    [Theory]
+    [InlineData("student-report", "student")]
+    [InlineData("teacher-report", "teacher")]
+    [InlineData("teacher-attachment", "teacher")]
+    public async Task Whole_file_is_streamed_from_minio_that_answers_206_to_ranged_head(string route, string role)
+    {
+        // CB-4: MinIO стенда отвечает 206 на HEAD с Range; выдача файла не должна зависеть от этого HEAD
+        var bytes = Enumerable.Range(0, FileBytes.Length).Select(i => (byte)(i * 7)).ToArray();
+        using var handler = new MinioTestHandler(bytes);
+        using var transport = new HttpClient(handler);
+        var storage = handler.CreateStorage(transport);
+        var reports = new LaboratoryReportFileStorage(storage);
+        var attachments = new QuestionAttachmentStorage(storage);
+        _reportStorage.Setup(x => x.CopyToAsync("reports/example", It.IsAny<Stream>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .Returns((string path, Stream destination, long offset, long count, CancellationToken ct) =>
+                reports.CopyToAsync(path, destination, offset, count, ct));
+        _attachmentStorage.Setup(x => x.CopyToAsync("attachments/example", It.IsAny<Stream>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .Returns((string path, Stream destination, long offset, long count, CancellationToken ct) =>
+                attachments.CopyToAsync(path, destination, offset, count, ct));
+
+        using var request = AuthorizedRequest(PathFor(route) + "?inline=true", role);
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(bytes, await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal(bytes.Length, handler.BytesRead);
+        Assert.Equal($"bytes=0-{bytes.Length - 1}", Assert.Single(handler.ObjectRanges));
     }
 
     [Theory]
@@ -393,7 +502,7 @@ public sealed class FilePreviewTests : IDisposable
     public async Task Cancelled_transfer_does_not_request_object_from_minio()
     {
         using var handler = new MinioTestHandler(FileBytes);
-        using var transport = new HttpClient(new MinioMetadataResponseHandler(handler));
+        using var transport = new HttpClient(handler);
         var storage = handler.CreateStorage(transport);
         using var destination = new MemoryStream();
         using var cancellation = new CancellationTokenSource();

@@ -104,6 +104,12 @@ public sealed class LaboratoryApiTests : IAsyncLifetime
                 hostServices.AddSingleton(_storage.Object);
                 hostServices.AddSingleton(Mock.Of<IPostRepository>());
                 hostServices.AddSingleton<ILaboratoryFlagHashService, LaboratoryFlagHashService>();
+                // Зависимости LaboratoryService после CB-18/CB-19: проверка флага по режиму и лимит попыток
+                hostServices.AddScoped<LaboratoryFlagVerifier>();
+                hostServices.AddScoped<PersonalLaboratoryFlagVerifier>();
+                hostServices.AddScoped<ILaboratoryFlagVerifier, LaboratoryFlagModeVerifier>();
+                hostServices.AddSingleton<IPersonalFlagService, PersonalFlagService>();
+                hostServices.AddSingleton<IFlagAttemptLimiter, FlagAttemptLimiter>();
                 hostServices.AddScoped<ILaboratoryService, LaboratoryService>();
                 hostServices.AddScoped<ILaboratoryReportUploadRequestFactory, LaboratoryReportUploadRequestFactory>();
             });

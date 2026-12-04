@@ -21,18 +21,18 @@ public sealed class GetCalendarEventsUseCaseManager : IGetCalendarEventsUseCaseM
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyCollection<CalendarEventModel>> Execute(CancellationToken cancellationToken)
+    public async Task<IReadOnlyCollection<CalendarEventModel>> Execute(CalendarEventRange? range, CancellationToken cancellationToken)
     {
         var currentUser = _jwtService.GetCurrentUser();
 
         return currentUser.Role switch
         {
             UserRole.Admin or UserRole.SuperAdmin =>
-                await _calendarEventService.GetAll(cancellationToken),
+                await _calendarEventService.GetAll(range, cancellationToken),
             UserRole.Teacher =>
-                await _calendarEventService.GetTeacherEvents(currentUser.UserId, cancellationToken),
+                await _calendarEventService.GetTeacherEvents(currentUser.UserId, range, cancellationToken),
             _ =>
-                await _calendarEventService.GetStudentEvents(currentUser.UserId, cancellationToken),
+                await _calendarEventService.GetStudentEvents(currentUser.UserId, range, cancellationToken),
         };
     }
 }

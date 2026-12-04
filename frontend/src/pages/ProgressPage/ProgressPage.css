@@ -282,14 +282,13 @@
     color: rgba(255, 255, 255, 0.35);
 }
 
-.prog-error {
-    padding: 16px 20px;
-    background: rgba(239, 68, 68, 0.1);
-    border: 1px solid rgba(239, 68, 68, 0.25);
-    border-radius: 10px;
-    color: #ef4444;
-    font-size: 13px;
-    font-weight: 500;
+.prog-error-banner {
+    margin-bottom: 20px;
+}
+
+/* Прогресс не загрузился, рейтинг — да: карточка рейтинга в своей ширине */
+.prog-columns--single {
+    grid-template-columns: minmax(0, 340px);
 }
 
 .prog-leaderboard-empty {
@@ -301,7 +300,8 @@
 
 /* ── Responsive ─────────────────────────────────────────── */
 @media (max-width: 900px) {
-    .prog-columns {
+    .prog-columns,
+    .prog-columns--single {
         grid-template-columns: 1fr;
     }
 }

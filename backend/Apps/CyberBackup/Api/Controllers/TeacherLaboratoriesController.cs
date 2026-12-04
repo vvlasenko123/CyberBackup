@@ -80,6 +80,51 @@ public sealed class TeacherLaboratoriesController : PublicController
     }
 
     /// <summary>
+    /// Секрет персонального флага для настройки стенда (только автор работы и администратор)
+    /// </summary>
+    [HttpGet("{laboratoryId:guid}/flag-secret")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetFlagSecret(
+        Guid laboratoryId,
+        CancellationToken cancellationToken)
+    {
+        var response = await _laboratoryService.GetFlagSecretAsync(laboratoryId, cancellationToken);
+        var result = Ok(response);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Перевыпустить секрет персонального флага: у всех студентов изменятся флаги
+    /// </summary>
+    [HttpPost("{laboratoryId:guid}/flag-secret/regenerate")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> RegenerateFlagSecret(
+        Guid laboratoryId,
+        CancellationToken cancellationToken)
+    {
+        var response = await _laboratoryService.RegenerateFlagSecretAsync(laboratoryId, cancellationToken);
+        var result = Ok(response);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Попытки сдать чужой персональный флаг по работе, новые сверху
+    /// </summary>
+    [HttpGet("{laboratoryId:guid}/foreign-flag-attempts")]
+    public async Task<IActionResult> GetForeignFlagAttempts(
+        Guid laboratoryId,
+        [FromQuery] GetForeignFlagAttemptsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var response = await _laboratoryService.GetForeignFlagAttemptsAsync(laboratoryId, request, cancellationToken);
+        var result = Ok(response);
+
+        return result;
+    }
+
+    /// <summary>
     /// Получить список уникальных блоков
     /// </summary>
     [HttpGet("blocks")]
@@ -87,19 +132,5 @@ public sealed class TeacherLaboratoriesController : PublicController
     {
         var blocks = await _laboratoryService.GetDistinctBlocksAsync(cancellationToken);
         return Ok(blocks);
-    }
-
-    /// <summary>
-    /// Удалить лабораторную работу
-    /// </summary>
-    [HttpDelete("{laboratoryId:guid}")]
-    public async Task<IActionResult> DeleteLaboratory(
-        Guid laboratoryId,
-        CancellationToken cancellationToken)
-    {
-        await _laboratoryService.DeleteLaboratoryAsync(laboratoryId, cancellationToken);
-        var result = Ok();
-
-        return result;
     }
 }

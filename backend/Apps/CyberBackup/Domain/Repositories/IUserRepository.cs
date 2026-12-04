@@ -14,9 +14,14 @@ public interface IUserRepository
     Task CreateUserAsync(UserModel userModel, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Изменить пользователя
+    /// Изменить пользователя. Смена адреса снимает его подтверждение и гасит ссылки из писем на прежний адрес
     /// </summary>
     Task UpdateUserAsync(UserModel userModel, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Отметить адрес подтверждённым без письма (доверенный источник, например сид суперадминистратора)
+    /// </summary>
+    Task MarkEmailConfirmedAsync(Guid userId, DateTimeOffset confirmedAtUtc, CancellationToken cancellationToken);
 
     /// <summary>
     /// Удалить пользователя
@@ -44,13 +49,14 @@ public interface IUserRepository
     Task<AvatarChangeResult> ClearAvatarAsync(Guid userId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Заменить контакты пользователя, false - пользователя нет
+    /// Заменить контакты и текст «О себе» пользователя, false - пользователя нет
     /// </summary>
     Task<bool> UpdateContactsAsync(
         Guid userId,
         PhoneNumber? phone,
         string? telegram,
         string? vk,
+        string? about,
         DateTimeOffset updatedAt,
         CancellationToken cancellationToken);
 
@@ -63,6 +69,13 @@ public interface IUserRepository
     /// Получить всех пользователей
     /// </summary>
     Task<IReadOnlyCollection<UserModel>> GetAllAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Страница пользователей в порядке списка администратора (роль по убыванию, новые выше) и общее число.
+    /// <paramref name="likePattern"/> — шаблон LIKE в нижнем регистре по ФИО или почте, <c>null</c> — без поиска
+    /// </summary>
+    Task<(IReadOnlyCollection<UserModel> Items, int TotalCount)> GetPageAsync(int offset, int limit, string? likePattern,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Проверить, занят ли email при регистрации пользователя
@@ -93,4 +106,23 @@ public interface IUserRepository
     /// Получить ID всех пользователей с заданными ролями
     /// </summary>
     Task<IReadOnlyCollection<Guid>> GetUserIdsByRolesAsync(IEnumerable<int> roles, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Создать пользователей пачкой в одной транзакции и, если задана <paramref name="groupId"/>, добавить их в группу.
+    /// Пользователь, чей адрес уже занят (без учёта регистра), пропускается
+    /// </summary>
+    /// <returns><c>null</c>, если группы нет (ничего не создано), иначе идентификаторы созданных</returns>
+    Task<IReadOnlyCollection<Guid>?> CreateUsersAsync(IReadOnlyCollection<UserModel> users, Guid? groupId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Страница пользователей по фильтру роли, группы и поиска, с группами каждого и счётчиками по ролям
+    /// </summary>
+    Task<UserListPage> GetListPageAsync(UserListFilter filter, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// ФИО пользователей с этими адресами (сравнение без учёта регистра); ключ — адрес в нижнем регистре
+    /// </summary>
+    Task<IReadOnlyDictionary<string, string>> GetFullNamesByEmailsAsync(IReadOnlyCollection<string> emails,
+        CancellationToken cancellationToken);
 }

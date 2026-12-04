@@ -1,9 +1,14 @@
-import { ListSkeleton, Skeleton, SkeletonRegion } from '../../components/Skeleton/Skeleton';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { Icon } from '../../components/Icon';
+import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
+import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
+import { QuestionCardsSkeleton } from './QuestionsSkeleton';
+import { QUESTION_SKELETON_ROWS, QUESTIONS_TEXT } from './questionsText';
 import './QuestionsPage.css';
+
+const LIST_LOAD_FAILED = 'Не удалось загрузить вопросы';
 
 
 const QuestionStatus = {
@@ -59,26 +64,38 @@ function StudentQuestionsList() {
     const navigate = useNavigate();
     const [items, setItems] = useState<QuestionListItemDto[]>([]);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
+    const [error, setError] = useState<ApiErrorInfo | null>(null);
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
-        axiosInstance.get<QuestionListItemDto[]>('/public/api/v1/questions/my')
-            .then(r => setItems(r.data))
-            .catch(() => setError('Не удалось загрузить вопросы'))
-            .finally(() => setLoading(false));
-    }, []);
+        const controller = new AbortController();
+        axiosInstance.get<QuestionListItemDto[]>('/public/api/v1/questions/my', { signal: controller.signal })
+            .then(r => { setItems(r.data); setError(null); })
+            .catch(err => {
+                const info = parseApiError(err, { fallback: LIST_LOAD_FAILED });
+                if (!info.isCancelled) setError(info);
+            })
+            .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        return () => controller.abort();
+    }, [attempt]);
+
+    const retry = () => {
+        setError(null);
+        setLoading(true);
+        setAttempt(value => value + 1);
+    };
 
     return (
         <div className="qst-page">
             <div className="qst-header qst-header--end">
                 <button className="qst-new-btn" onClick={() => navigate('/questions/new')}>
                     <Icon name="plus" size={14} />
-                    Задать вопрос
+                    {QUESTIONS_TEXT.ask}
                 </button>
             </div>
 
-            {error && <div className="qst-error">{error}</div>}
-            {loading && <ListSkeleton rows={items.length || 5} itemClassName="qst-card" listClassName="qst-list" />}
+            <ErrorBanner className="qst-error-banner" error={error} onRetry={retry} />
+            {loading && <QuestionCardsSkeleton rows={items.length || QUESTION_SKELETON_ROWS} />}
 
             {!loading && !error && items.length === 0 && (
                 <div className="qst-empty">У вас пока нет вопросов</div>
@@ -118,7 +135,8 @@ function TeacherQuestionsList() {
     const navigate = useNavigate();
     const [items, setItems] = useState<TeacherQuestionListItemDto[]>([]);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState('');
+    const [error, setError] = useState<ApiErrorInfo | null>(null);
+    const [attempt, setAttempt] = useState(0);
     const [labTitles, setLabTitles] = useState<string[]>([]);
     const [labTitlesLoading, setLabTitlesLoading] = useState(true);
     const [statusFilter, setStatusFilter] = useState('');
@@ -139,11 +157,17 @@ function TeacherQuestionsList() {
         if (labFilter)    params.laboratoryTitle = labFilter;
         if (search)       params.search = search;
 
-        axiosInstance.get<PagedResult<TeacherQuestionListItemDto>>('/public/api/v1/teacher/questions', { params })
-            .then(r => setItems(r.data.items))
-            .catch(() => setError('Не удалось загрузить вопросы'))
-            .finally(() => setLoading(false));
-    }, [statusFilter, labFilter, search]);
+        // Смена фильтра отменяет прошлый запрос, чтобы поздний ответ не перезаписал свежий список
+        const controller = new AbortController();
+        axiosInstance.get<PagedResult<TeacherQuestionListItemDto>>('/public/api/v1/teacher/questions', { params, signal: controller.signal })
+            .then(r => { setItems(r.data.items); setError(null); })
+            .catch(err => {
+                const info = parseApiError(err, { fallback: LIST_LOAD_FAILED });
+                if (!info.isCancelled) setError(info);
+            })
+            .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        return () => controller.abort();
+    }, [statusFilter, labFilter, search, attempt]);
 
     return (
         <div className="qst-page">
@@ -158,13 +182,13 @@ function TeacherQuestionsList() {
                     ))}
                 </select>
 
-                {labTitlesLoading ? <SkeletonRegion className="qst-filter-select"><Skeleton width={150} height={16} /></SkeletonRegion> : (
+                {labTitlesLoading ? <span className="qst-filter-select qst-control--skeleton" aria-hidden="true">{QUESTIONS_TEXT.allLabs}</span> : (
                     <select
                         className="qst-filter-select"
                         value={labFilter}
                         onChange={e => setLabFilter(e.target.value)}
                     >
-                        <option value="">Все лабораторные</option>
+                        <option value="">{QUESTIONS_TEXT.allLabs}</option>
                         {labTitles.map(t => (
                             <option key={t} value={t}>{t}</option>
                         ))}
@@ -173,14 +197,14 @@ function TeacherQuestionsList() {
 
                 <input
                     className="qst-filter-input"
-                    placeholder="Поиск по студенту или тексту…"
+                    placeholder={QUESTIONS_TEXT.searchPlaceholder}
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                 />
             </div>
 
-            {error && <div className="qst-error">{error}</div>}
-            {loading && <ListSkeleton rows={items.length || 5} itemClassName="qst-card" listClassName="qst-list" />}
+            <ErrorBanner className="qst-error-banner" error={error} onRetry={() => { setError(null); setAttempt(value => value + 1); }} />
+            {loading && <QuestionCardsSkeleton teacher rows={items.length || QUESTION_SKELETON_ROWS} />}
 
             {!loading && !error && items.length === 0 && (
                 <div className="qst-empty">Вопросов не найдено</div>

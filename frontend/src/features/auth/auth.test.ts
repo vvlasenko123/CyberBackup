@@ -44,7 +44,7 @@ describe('loginRequest', () => {
         server.use(http.post(`${API}/public/auth/login`, () => json
             ? HttpResponse.json({ message: 'Доступ запрещён' }, { status: 403 })
             : new HttpResponse('Unavailable', { status: 500 })));
-        await expect(loginRequest('user@example.com', 'wrong')).rejects.toThrow(json ? 'Доступ запрещён' : 'Неверный email или пароль');
+        await expect(loginRequest('user@example.com', 'wrong')).rejects.toThrow(json ? 'Доступ запрещён' : 'Не удалось войти. Повторите попытку');
         expect(localStorage.length).toBe(0);
     });
 });

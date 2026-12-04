@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// РџРѕРґСЃРєР°Р·РєР° РІ Р·Р°РїСЂРѕСЃРµ РїСЂРµРїРѕРґР°РІР°С‚РµР»СЏ
+/// Подсказка в запросе преподавателя
 /// </summary>
 public sealed record LaboratoryHintInputDto
 {

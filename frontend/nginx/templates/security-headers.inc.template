@@ -1,0 +1,17 @@
+# Заголовки безопасности. Подключаются в server и в каждом location с собственным add_header
+# (add_header в location отменяет унаследованные).
+#
+# CSP:
+# - script-src: только свои файлы, без inline-скриптов (окно печати доступов UsersPage заполняется из родительского окна).
+# - style-src 'unsafe-inline': docx-preview вставляет <style> в документ, который показывается в srcdoc-фрейме
+#   (srcdoc наследует CSP страницы); стили React/motion задаются через CSSOM и CSP не нарушают.
+# - connect-src: API и SignalR (ws/wss) из адреса VITE_API_BASE_URL (см. 15-csp-connect-src.envsh).
+# - frame-src/img-src blob:: предпросмотр PDF и картинок отчёта, аватары. object-src blob: — встроенный
+#   просмотрщик PDF в Chromium внутри blob-документа использует <embed>.
+# HSTS здесь не отправляется: контейнер слушает только HTTP. На TLS-прокси перед ним добавьте
+#   Strict-Transport-Security: max-age=31536000; includeSubDomains
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src ${CSP_CONNECT_SRC}; frame-src 'self' blob:; object-src blob:; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;

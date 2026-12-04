@@ -3,7 +3,7 @@
 namespace Application.DTO.Laboratories;
 
 /// <summary>
-/// Р”РµС‚Р°Р»Рё Р»Р°Р±РѕСЂР°С‚РѕСЂРЅРѕР№ РґР»СЏ РїСЂРµРїРѕРґР°РІР°С‚РµР»СЏ
+/// Детали лабораторной для преподавателя
 /// </summary>
 public sealed record GetTeacherLaboratoryDetailsResponse
 {
@@ -22,12 +22,39 @@ public sealed record GetTeacherLaboratoryDetailsResponse
     public int MaxPoints { get; init; }
     public bool HasFlag { get; init; }
     public bool HasExpectedFlag { get; init; }
+
+    /// <summary>
+    /// Режим флага работы (CB-18)
+    /// </summary>
+    public LaboratoryFlagMode FlagMode { get; init; }
+
+    /// <summary>
+    /// Шаблон персонального флага; null для общего флага
+    /// </summary>
+    public string? FlagTemplate { get; init; }
+
+    /// <summary>
+    /// У работы есть секрет персонального флага; сам секрет — отдельным запросом
+    /// </summary>
+    public bool HasFlagSecret { get; init; }
     public bool IsPublished { get; init; }
     public int SortOrder { get; init; }
     public DateTimeOffset CreateDateUtc { get; init; }
     public DateTimeOffset? UpdateDateUtc { get; init; }
     public DateTimeOffset? DeleteDateUtc { get; init; }
     public DateTimeOffset? DeadlineAtUtc { get; init; }
+
+    /// <summary>
+    /// Работа в архиве с этого момента; null — активна (CB-21)
+    /// </summary>
+    public DateTimeOffset? ArchivedAtUtc { get; init; }
+
+    /// <summary>
+    /// Источник копии и его название для «Скопировано из …» (CB-21)
+    /// </summary>
+    public Guid? SourceLaboratoryId { get; init; }
+
+    public string? SourceLaboratoryTitle { get; init; }
     public IReadOnlyCollection<LaboratoryHintInputDto> Hints { get; init; } = [];
 }
 

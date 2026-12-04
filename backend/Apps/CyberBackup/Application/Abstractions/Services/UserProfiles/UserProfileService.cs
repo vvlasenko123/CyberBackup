@@ -32,12 +32,14 @@ public sealed class UserProfileService : IUserProfileService
         var phone = ContactNormalizer.NormalizePhone(request.Phone);
         var telegram = ContactNormalizer.NormalizeTelegram(request.Telegram);
         var vk = ContactNormalizer.NormalizeVk(request.Vk);
+        var about = ContactNormalizer.NormalizeAbout(request.About);
 
         var updated = await _userRepository.UpdateContactsAsync(
             userId,
             phone,
             telegram,
             vk,
+            about,
             DateTimeOffset.UtcNow,
             cancellationToken);
 

@@ -1,0 +1,82 @@
+# Шаблон: при старте контейнера envsubst подставляет только переменные CSP_* (NGINX_ENVSUBST_FILTER),
+# поэтому переменные nginx вроде $uri остаются как есть.
+# Адрес клиента для API: X-Forwarded-For дополняется адресом соединения (то, что прислал клиент, не заменяет его),
+# X-Forwarded-Proto берётся от внешнего TLS-прокси, если он есть, иначе — схема этого соединения.
+# API доверяет этим заголовкам только от сетей из TrustedProxyOptions (по умолчанию loopback и Docker).
+map $http_x_forwarded_proto $cyber_forwarded_proto {
+  default $http_x_forwarded_proto;
+  ''      $scheme;
+}
+
+map $http_upgrade $cyber_connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+server {
+  listen 80;
+  server_name _;
+  server_tokens off;
+
+  root /usr/share/nginx/html;
+  index index.html;
+
+  # Сжатие текстовых ресурсов: готовые .gz из сборки (gzip_static), остальное — на лету.
+  # Модуля brotli в официальном образе nginx нет.
+  gzip on;
+  gzip_static on;
+  gzip_vary on;
+  gzip_proxied any;
+  gzip_comp_level 6;
+  gzip_min_length 1024;
+  gzip_types text/plain text/css text/xml application/javascript application/json application/xml application/manifest+json image/svg+xml;
+
+  include /etc/nginx/conf.d/security-headers.inc;
+
+  # Docker DNS: имя backend разрешается при запросе, поэтому фронт стартует и без запущенного API
+  resolver 127.0.0.11 valid=30s ipv6=off;
+  set $cyber_backend http://backend:8080;
+
+  # Необязательный путь к API через тот же адрес, что и фронт (VITE_API_BASE_URL = адрес фронта).
+  # Прямой адрес API (BACKEND_PORT) продолжает работать как раньше
+  location /public/ {
+    proxy_pass $cyber_backend;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $cyber_forwarded_proto;
+    # Загрузки (вложения до 53 МБ) ограничивает сам API
+    client_max_body_size 60m;
+    proxy_read_timeout 180s;
+  }
+
+  location /notification-hub {
+    # access_token передаётся в строке запроса (WebSocket): в журнал nginx он попасть не должен
+    access_log off;
+    proxy_pass $cyber_backend;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $cyber_connection_upgrade;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $cyber_forwarded_proto;
+    proxy_read_timeout 1h;
+  }
+
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+
+  # index.html всегда перепроверяется, чтобы после выкладки браузер получил новые имена чанков
+  location = /index.html {
+    include /etc/nginx/conf.d/security-headers.inc;
+    add_header Cache-Control "no-cache" always;
+  }
+
+  # Чанки с хэшем в имени: кэш на год; отсутствующий чанк — 404, а не index.html
+  location /assets/ {
+    include /etc/nginx/conf.d/security-headers.inc;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    try_files $uri =404;
+  }
+}
