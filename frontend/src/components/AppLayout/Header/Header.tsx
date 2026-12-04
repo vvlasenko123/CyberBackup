@@ -4,6 +4,13 @@ import './Header.css';
 import type { UserRole } from '../../../utils/types';
 import { navigationByRole } from '../Sidebar/navigation';
 
+/** Заголовки разделов, которых нет в меню (вместо общего «NeoLab space»). */
+const SECTION_TITLES: { prefix: string; label: string }[] = [
+    { prefix: '/teacher/reports/', label: 'Проверка отчёта' },
+    { prefix: '/more', label: 'Ещё' },
+];
+const DEFAULT_TITLE = 'NeoLab space';
+
 type Props = {
     role: UserRole;
     onRoleChange: (role: UserRole) => void;
@@ -17,7 +24,8 @@ export const Header: React.FC<Props> = ({ role, notificationBell, onMenuClick })
     const currentNavItem = navigationByRole[role].find(
         (item) => location.pathname === item.path || location.pathname.startsWith(item.path + '/')
     );
-    const pageTitle = currentNavItem?.label || 'NeoLab space';
+    const pageTitle = SECTION_TITLES.find(section => location.pathname.startsWith(section.prefix))?.label
+        ?? currentNavItem?.label ?? DEFAULT_TITLE;
 
     return (
         <header className="header">

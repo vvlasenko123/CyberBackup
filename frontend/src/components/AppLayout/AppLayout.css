@@ -48,3 +48,39 @@
         opacity: 0;
     }
 }
+/* CB-23: студент на телефоне — нижняя панель вместо бургера; подэкраны работы — без общей шапки */
+@media (max-width: 767.98px) {
+    .layout--student-phone .sidebar,
+    .layout--student-phone .layout__overlay,
+    .layout--student-phone .header__burger {
+        display: none;
+    }
+
+    .layout--student-phone .layout__page {
+        padding: 16px 16px 20px;
+        scroll-padding-bottom: 16px;
+        overscroll-behavior-y: contain;
+    }
+
+    .layout--lab-subscreen .header {
+        display: none;
+    }
+
+    /* Строка «Назад» липнет к верху, кнопка действия закреплена внизу: фокус прокручивается мимо обеих */
+    .layout--student-phone.layout--lab-subscreen .layout__page {
+        padding-top: 0;
+        padding-bottom: 0;
+        scroll-padding-top: calc(64px + env(safe-area-inset-top, 0px));
+        scroll-padding-bottom: calc(var(--mobile-action-height) + env(safe-area-inset-bottom, 0px) + 12px);
+    }
+
+    .layout--student-phone .connection-toast {
+        bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .layout--student-phone .notif-toast-wrap {
+        right: 16px;
+        left: 16px;
+        bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    }
+}
