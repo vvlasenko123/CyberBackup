@@ -98,6 +98,14 @@ internal sealed class CredentialsUserRepository : IUserRepository
         return user;
     }
 
+    /// <summary>Удалить пользователя, как DELETE FROM users</summary>
+    public void Remove(Guid id)
+    {
+        if (_byId.Remove(id, out var user)) _byEmail.Remove(user.Email.Value);
+    }
+
+    public UserModel? Find(Guid id) => _byId.GetValueOrDefault(id);
+
     public Task<UserModel?> GetByEmailAsync(string email, CancellationToken cancellationToken) =>
         Task.FromResult(_byEmail.GetValueOrDefault(email));
 
@@ -113,7 +121,16 @@ internal sealed class CredentialsUserRepository : IUserRepository
 
     public Task CreateUserAsync(UserModel userModel, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-    public Task UpdateUserAsync(UserModel userModel, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task MarkEmailConfirmedAsync(Guid userId, DateTimeOffset confirmedAtUtc, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task UpdateUserAsync(UserModel userModel, CancellationToken cancellationToken)
+    {
+        _byId[userModel.Id] = userModel;
+        _byEmail[userModel.Email.Value] = userModel;
+
+        return Task.CompletedTask;
+    }
 
     public Task<string?> DeleteUserAsync(Guid id, CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -132,6 +149,7 @@ internal sealed class CredentialsUserRepository : IUserRepository
         PhoneNumber? phone,
         string? telegram,
         string? vk,
+        string? about,
         DateTimeOffset updatedAt,
         CancellationToken cancellationToken) => throw new NotSupportedException();
 
@@ -139,11 +157,24 @@ internal sealed class CredentialsUserRepository : IUserRepository
 
     public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-    public Task<bool> ExistsByEmailForAnotherUserAsync(Guid userId, string email, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public Task<bool> ExistsByEmailForAnotherUserAsync(Guid userId, string email, CancellationToken cancellationToken) =>
+        Task.FromResult(_byEmail.TryGetValue(email, out var user) && user.Id != userId);
 
     public Task<IReadOnlyCollection<Guid>> GetStudentIdsByTeacherAsync(Guid teacherId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
     public Task<IReadOnlyCollection<Guid>> GetUserIdsByRolesAsync(IEnumerable<int> roles, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<IReadOnlyCollection<Guid>?> CreateUsersAsync(IReadOnlyCollection<UserModel> users, Guid? groupId,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<(IReadOnlyCollection<UserModel> Items, int TotalCount)> GetPageAsync(int offset, int limit,
+        string? likePattern, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<UserListPage> GetListPageAsync(UserListFilter filter, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyDictionary<string, string>> GetFullNamesByEmailsAsync(IReadOnlyCollection<string> emails,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
 }
 
 /// <summary>
@@ -167,10 +198,12 @@ internal sealed class StubJwtService : IJwtService
 {
     public Guid CurrentUserId { get; set; }
 
+    public Guid? CurrentSessionId { get; set; }
+
     public GeneratedAccessTokenDto GenerateAccessToken(TokenUserDataDto userData) =>
         new("access", "jti", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(15));
 
-    public CurrentTokenUserDto GetCurrentUser() => new(CurrentUserId, UserRole.Student);
+    public CurrentTokenUserDto GetCurrentUser() => new(CurrentUserId, UserRole.Student, CurrentSessionId);
 }
 
 internal sealed class StubRefreshTokenService : IRefreshTokenService
@@ -192,12 +225,25 @@ internal sealed class StubAuthTokenDefaults : IAuthTokenDefaultsService
 
 internal sealed class StubRefreshTokenRepository : IRefreshTokenRepository
 {
-    public Task<RefreshSession?> ExtendAsync(string tokenHash, DateTimeOffset nowUtc,
-        DateTimeOffset expiresAtUtc, CancellationToken cancellationToken) =>
+    public Task<RefreshSession?> RotateAsync(string tokenHash, Guid newTokenId, string newTokenHash,
+        DateTimeOffset nowUtc, DateTimeOffset expiresAtUtc, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
-    public Task RevokeAsync(string tokenHash, DateTimeOffset nowUtc, CancellationToken cancellationToken) =>
+    public Task<RefreshTokenState?> FindAsync(string tokenHash, DateTimeOffset nowUtc,
+        CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+
+    public Task RevokeSessionAsync(string tokenHash, DateTimeOffset nowUtc, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public int RevokeAllCalls { get; private set; }
+
+    public Task<int> RevokeAllForUserAsync(Guid userId, DateTimeOffset nowUtc, Guid? exceptSessionId,
+        CancellationToken cancellationToken)
+    {
+        RevokeAllCalls++;
+        return Task.FromResult(0);
+    }
 
     public Task CreateRefreshTokenAsync(RefreshTokenModel refreshTokenModel, CancellationToken cancellationToken) =>
         Task.CompletedTask;

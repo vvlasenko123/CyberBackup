@@ -109,7 +109,11 @@ public sealed class JwtService : IJwtService
             throw new BusinessException(ErrorCodes.AuthInvalidToken, "Недействительный токен доступа");
         }
 
-        return new CurrentTokenUserDto(UserId: userId, Role: role);
+        Guid? sessionId = Guid.TryParse(user.FindFirstValue(AuthClaimNames.SessionId), out var sid) && sid != Guid.Empty
+            ? sid
+            : null;
+
+        return new CurrentTokenUserDto(UserId: userId, Role: role, SessionId: sessionId);
     }
 
     /// <summary>

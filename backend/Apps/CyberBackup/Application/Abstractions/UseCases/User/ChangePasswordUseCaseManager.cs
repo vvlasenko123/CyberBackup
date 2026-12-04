@@ -15,13 +15,16 @@ public sealed class ChangePasswordUseCaseManager : IChangePasswordUseCaseManager
     private readonly IJwtService _jwtService;
     private readonly IPasswordHashService _passwordHashService;
     private readonly IPasswordAttemptLimiter _attemptLimiter;
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
 
     public ChangePasswordUseCaseManager(
         IUserRepository userRepository,
         IJwtService jwtService,
         IPasswordHashService passwordHashService,
-        IPasswordAttemptLimiter attemptLimiter)
+        IPasswordAttemptLimiter attemptLimiter,
+        IRefreshTokenRepository refreshTokenRepository)
     {
+        _refreshTokenRepository = refreshTokenRepository;
         _attemptLimiter = attemptLimiter;
         _userRepository = userRepository;
         _jwtService = jwtService;
@@ -34,7 +37,7 @@ public sealed class ChangePasswordUseCaseManager : IChangePasswordUseCaseManager
         var currentUser = _jwtService.GetCurrentUser();
 
         // Текущий пароль тоже можно перебирать, если украден токен, поэтому лимит тот же, что при входе
-        var attemptKey = $"password-change:{currentUser.UserId}";
+        var attemptKey = PasswordAttemptKeys.PasswordChange(currentUser.UserId);
         var attempt = await _attemptLimiter.BeginAttemptAsync(attemptKey, token);
 
         if (!attempt.IsAllowed)
@@ -72,6 +75,14 @@ public sealed class ChangePasswordUseCaseManager : IChangePasswordUseCaseManager
         await _userRepository.ChangePasswordAsync(
             currentUser.UserId,
             new PasswordHash(passwordHash),
+            token);
+
+        // Остальные устройства теряют сессию; текущая сессия сохраняется, чтобы пользователь,
+        // сменивший пароль (в том числе при первом входе), не выходил из системы.
+        await _refreshTokenRepository.RevokeAllForUserAsync(
+            currentUser.UserId,
+            DateTimeOffset.UtcNow,
+            currentUser.SessionId,
             token);
     }
 }

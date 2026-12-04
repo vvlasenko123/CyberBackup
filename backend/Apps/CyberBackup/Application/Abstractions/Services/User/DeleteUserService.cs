@@ -10,9 +10,14 @@ public sealed class DeleteUserService : IDeleteUserService
 {
     private readonly IUserRepository _userRepository;
     private readonly IUserAvatarService _avatarService;
+    private readonly IRefreshTokenRepository _refreshTokenRepository;
 
-    public DeleteUserService(IUserRepository userRepository, IUserAvatarService avatarService)
+    public DeleteUserService(
+        IUserRepository userRepository,
+        IUserAvatarService avatarService,
+        IRefreshTokenRepository refreshTokenRepository)
     {
+        _refreshTokenRepository = refreshTokenRepository;
         _userRepository = userRepository;
         _avatarService = avatarService;
     }
@@ -26,6 +31,9 @@ public sealed class DeleteUserService : IDeleteUserService
     /// <inheritdoc />
     public async Task Delete(Guid id, CancellationToken cancellationToken)
     {
+        // Сессии отзываются явно, не полагаясь только на ON DELETE CASCADE у refresh_tokens
+        await _refreshTokenRepository.RevokeAllForUserAsync(id, DateTimeOffset.UtcNow, null, cancellationToken);
+
         // Ключ аватара приходит из самой операции удаления, поэтому гонки с параллельной загрузкой нет
         var avatarPath = await _userRepository.DeleteUserAsync(id, cancellationToken);
 

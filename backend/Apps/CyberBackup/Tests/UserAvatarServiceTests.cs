@@ -9,6 +9,7 @@ public sealed class UserAvatarServiceTests
 {
     private readonly FakeUserRepository _repository = new();
     private readonly FakeAvatarStorage _storage = new();
+    private readonly InMemoryRefreshTokenRepository _tokens = new();
     private readonly ListLogger<UserAvatarService> _logger = new();
 
     private UserAvatarService CreateService() =>
@@ -449,11 +450,14 @@ public sealed class UserAvatarServiceTests
         var key = "user-avatars/u/a.png";
         var userId = _repository.AddUser(key);
         _storage.Put(key, [1]);
-        var deleteService = new Application.Abstractions.Services.User.DeleteUserService(_repository, CreateService());
+        var deleteService = new Application.Abstractions.Services.User.DeleteUserService(_repository, CreateService(), _tokens);
+
+        _tokens.Add(userId, "session-hash", Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(7));
 
         await deleteService.Delete(userId, CancellationToken.None);
 
         Assert.Empty(_storage.Keys);
+        Assert.False(_tokens.IsActive("session-hash", DateTimeOffset.UtcNow));
     }
 
     [Fact]
@@ -463,7 +467,7 @@ public sealed class UserAvatarServiceTests
         var userId = _repository.AddUser(key);
         _storage.Put(key, [1]);
         _storage.FailDelete = true;
-        var deleteService = new Application.Abstractions.Services.User.DeleteUserService(_repository, CreateService());
+        var deleteService = new Application.Abstractions.Services.User.DeleteUserService(_repository, CreateService(), _tokens);
 
         await deleteService.Delete(userId, CancellationToken.None);
 
@@ -476,7 +480,7 @@ public sealed class UserAvatarServiceTests
     public async Task Deleting_a_user_without_avatar_touches_no_storage()
     {
         var userId = _repository.AddUser();
-        var deleteService = new Application.Abstractions.Services.User.DeleteUserService(_repository, CreateService());
+        var deleteService = new Application.Abstractions.Services.User.DeleteUserService(_repository, CreateService(), _tokens);
 
         await deleteService.Delete(userId, CancellationToken.None);
 

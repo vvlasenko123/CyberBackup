@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { API, server } from '../test/mocks/server';
@@ -90,4 +91,34 @@ it('keeps the session and lets the user retry after a refresh network failure', 
     })));
     await userEvent.setup().click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('Private content')).toBeInTheDocument();
+});
+
+function LoginDestination() {
+    const location = useLocation();
+    return <output aria-label="Login address">{location.pathname + location.search}</output>;
+}
+
+function renderAt(entry: string) {
+    render(<MemoryRouter initialEntries={[entry]}>
+        <Routes>
+            <Route path="/labs/:labId" element={<ProtectedRoute allowedRoles={['student']}><h1>Private content</h1></ProtectedRoute>} />
+            <Route path="/login" element={<LoginDestination />} />
+        </Routes>
+    </MemoryRouter>);
+}
+
+it('sends a rejected session to login with the original screen and an expiry reason', async () => {
+    server.use(http.post(`${API}/public/auth/refresh`, () => HttpResponse.json(
+        { code: 'auth.session_expired', message: 'Сессия истекла. Войдите снова' }, { status: 401 })));
+    setSession(); localStorage.setItem('expiresAt', '2000-01-01');
+    renderAt('/labs/7?tab=report');
+    expect(await screen.findByLabelText('Login address'))
+        .toHaveTextContent('/login?next=%2Flabs%2F7%3Ftab%3Dreport&reason=session_expired');
+    expect(localStorage.getItem('token')).toBeNull();
+});
+
+it('keeps the original screen but no expiry message when there was no session', () => {
+    renderAt('/labs/7');
+    expect(screen.getByLabelText('Login address')).toHaveTextContent('/login?next=%2Flabs%2F7');
+    expect(screen.getByLabelText('Login address')).not.toHaveTextContent('reason');
 });
