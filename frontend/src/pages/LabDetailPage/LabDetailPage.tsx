@@ -12,6 +12,7 @@ import StudentLabDesktop from './StudentLabDesktop';
 import HintConfirmDialog from './HintConfirmDialog';
 import { HINT_CONFIRM_TEXT, LAB_MOBILE_TEXT } from './labDetailText';
 import { serverNow } from '../../utils/serverClock';
+import Icon from '../../components/Icon';
 
 type LabDifficulty = 1 | 2 | 3;
 
@@ -302,7 +303,7 @@ const TeacherView = ({ lab, onBack, onEdit, onOpen, onArchiveChange }: TeacherVi
                         {lab.environmentUrl && (
                             <div className="lab-detail-task-row">
                                 <span className="lab-detail-task-label">{LAB_MOBILE_TEXT.standUrl}:</span>
-                                <a href={lab.environmentUrl} target="_blank" rel="noopener noreferrer" className="lab-detail-task-link">
+                                <a href={lab.environmentUrl} title={lab.environmentUrl} target="_blank" rel="noopener noreferrer" className="lab-detail-task-link">
                                     {lab.environmentUrl}
                                 </a>
                             </div>
@@ -381,7 +382,7 @@ const TeacherView = ({ lab, onBack, onEdit, onOpen, onArchiveChange }: TeacherVi
                             disabled={archived}
                             aria-describedby={archived ? 'lab-detail-archived-title' : undefined}
                         >
-                            {TEACHER_TEXT.edit}
+                            <Icon name="edit" size={15} /> {TEACHER_TEXT.edit}
                         </button>
                         <button type="button" className="lab-detail-btn-outline" onClick={() => setDialog('copy')}>
                             {TEACHER_TEXT.copy}

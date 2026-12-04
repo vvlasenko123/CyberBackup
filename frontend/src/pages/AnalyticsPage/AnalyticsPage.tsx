@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
+import CustomSelect from '../../components/CustomSelect/CustomSelect';
+import DateTimeField from '../../components/DateTimeField/DateTimeField';
 import {
     fetchGroupAnalytics, fetchTeacherGroups, type GroupAnalytics, type TeacherGroup,
 } from '../../features/analytics/analyticsApi';
@@ -172,24 +174,23 @@ function Toolbar({ groups, groupId, onGroupChange, draft, periodError, onDateCha
     return (
         <div className="anl-toolbar">
             <div className="anl-field">
-                <label className="anl-field__label" htmlFor={`${id}-group`}>{T.group}</label>
-                <select id={`${id}-group`} className="anl-input anl-input--select" value={groupId}
-                    onChange={e => onGroupChange(e.target.value)}>
-                    {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                </select>
+                <span className="anl-field__label" id={`${id}-group-label`}>{T.group}</span>
+                <CustomSelect id={`${id}-group`} className="anl-select" aria-labelledby={`${id}-group-label`} value={groupId}
+                    onChange={onGroupChange} options={groups.map(g => ({ value: g.id, label: g.name }))} />
             </div>
 
             <fieldset className="anl-period">
                 <legend className="anl-field__label">{T.period}</legend>
                 <div className="anl-period__dates">
                     {(['from', 'to'] as const).map(field => (
-                        <label key={field} className="anl-period__date">
-                            <span className="anl-period__prefix">{field === 'from' ? T.from : T.to}</span>
-                            <input type="date" className="anl-input" value={draft[field]}
+                        <div key={field} className="anl-period__date">
+                            <label className="anl-period__prefix" htmlFor={`${id}-${field}`}>{field === 'from' ? T.from : T.to}</label>
+                            <DateTimeField id={`${id}-${field}`} mode="date" className="anl-date" inputClassName="anl-input"
+                                value={draft[field]}
                                 aria-invalid={periodError?.field === field}
                                 aria-describedby={periodError?.field === field ? errorId : undefined}
-                                onChange={e => onDateChange(field, e.target.value)} />
-                        </label>
+                                onChange={value => onDateChange(field, value)} />
+                        </div>
                     ))}
                 </div>
                 {periodError && <p id={errorId} className="anl-field__error" role="alert">{periodError.message}</p>}

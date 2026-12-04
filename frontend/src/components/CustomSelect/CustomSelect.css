@@ -35,6 +35,10 @@
     border-color: #1D9BF0;
 }
 
+.csel-trigger[aria-invalid='true'] {
+    border-color: #EF4444;
+}
+
 .csel-trigger--disabled {
     opacity: 0.5;
     cursor: not-allowed;

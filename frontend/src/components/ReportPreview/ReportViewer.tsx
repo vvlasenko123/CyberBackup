@@ -19,6 +19,12 @@ const VIEWER_TEXT = {
     frameTitle: (name: string) => `Предпросмотр: ${name}`,
 } as const;
 
+/**
+ * Встроенный PDF-просмотрщик браузера пишет в своей панели имя blob-адреса (`df14bedd-1…`), а не имя файла.
+ * Панель скрываем: имя файла показывает наш заголовок, скачивание — наши кнопки «Скачать» и «Открыть в новой вкладке».
+ */
+export const PDF_FRAME_FRAGMENT = '#toolbar=0&navpanes=0';
+
 // DOCX показывается в изолированном фрейме без скриптов, сетевых запросов и форм
 const DOCX_POLICY = "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
@@ -121,7 +127,7 @@ export default function ReportViewer({ url, filename, onDownload, layout = 'dial
                 </div>
                     : preview?.kind === 'image' ? <img className="report-preview-image" src={preview.url} alt={filename}
                         decoding="async" onLoad={() => setReadyKey(requestKey)} onError={() => setResult({ key: requestKey, error: VIEWER_TEXT.failedImage })} />
-                        : preview?.kind === 'pdf' ? <iframe className="report-preview-frame" title={VIEWER_TEXT.frameTitle(filename)} src={preview.url} />
+                        : preview?.kind === 'pdf' ? <iframe className="report-preview-frame" title={VIEWER_TEXT.frameTitle(filename)} src={`${preview.url}${PDF_FRAME_FRAGMENT}`} />
                             : preview?.kind === 'docx' ? <iframe className="report-preview-frame report-preview-frame--docx"
                                 title={VIEWER_TEXT.frameTitle(filename)} sandbox="" srcDoc={preview.html} /> : null}
         </div>

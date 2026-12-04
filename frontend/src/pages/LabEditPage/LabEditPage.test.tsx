@@ -83,9 +83,9 @@ it.each([false, true])('preserves selected groups or explicitly restores all gro
     const user = userEvent.setup({ delay: null });
     await screen.findByDisplayValue(labDetail.title);
     for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: /^Дальше/ }));
-    await user.click(await screen.findByText('Группа А', { selector: 'summary span' }));
-    expect(screen.getByRole('checkbox', { name: 'Группа А' })).toBeChecked();
-    if (all) await user.click(screen.getByRole('checkbox', { name: 'Все группы' }));
+    await user.click(await screen.findByRole('button', { name: 'Группы Группа А' }));
+    expect(screen.getByRole('option', { name: 'Группа А' })).toHaveAttribute('aria-selected', 'true');
+    if (all) await user.click(screen.getByRole('option', { name: 'Все группы' }));
     await user.click(screen.getByRole('button', { name: /^Дальше/ }));
     await user.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
     expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/lab-1');
@@ -131,4 +131,26 @@ it('offers an edit draft of this work only', async () => {
     await user.click(screen.getByRole('button', { name: 'Начать заново' }));
     expect(localStorage.getItem('lab-wizard-draft:v1:lab-1')).toBeNull();
     expect(screen.getByDisplayValue(labDetail.title)).toBeInTheDocument();
+});
+
+it('does not cut an old short description longer than 300 characters but blocks the step until it is shortened', async () => {
+    let body: Record<string, unknown> | undefined;
+    server.use(http.get(labApi, () => HttpResponse.json({ ...labDetail, shortDescription: 'а'.repeat(305) })),
+        http.get(`${API}/public/api/v1/teacher/laboratories/blocks`, () => HttpResponse.json([])),
+        http.put(labApi, async ({ request }) => { body = await request.json() as Record<string, unknown>; return new HttpResponse(null, { status: 204 }); }));
+    renderPage(<LabEditPage />, '/labs/:labId/edit', '/labs/lab-1/edit');
+    const user = userEvent.setup({ delay: null });
+    await screen.findByDisplayValue(labDetail.title);
+    const short = screen.getByLabelText('Краткое описание');
+    expect(short).toHaveValue('а'.repeat(305));
+    expect(screen.getByText('305/300')).toHaveClass('lwz-counter--over');
+    await user.click(screen.getByRole('button', { name: /^Дальше/ }));
+    expect(screen.getByText('Краткое описание — не длиннее 300 символов. Сократите текст')).toBeInTheDocument();
+    expect(short).toHaveAttribute('aria-invalid', 'true');
+    await user.type(short, '{Backspace}{Backspace}{Backspace}{Backspace}{Backspace}');
+    expect(screen.getByText('300/300')).not.toHaveClass('lwz-counter--over');
+    await toPreview(user);
+    await user.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+    expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/lab-1');
+    expect((body?.shortDescription as string).length).toBe(300);
 });

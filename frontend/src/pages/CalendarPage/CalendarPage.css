@@ -122,12 +122,16 @@
     border-color: #027ef2;
 }
 
-.cal-modal__select {
-    appearance: none;
-    cursor: pointer;
+/* Тип события — общий CustomSelect; цвет типа — полоса слева, как у событий в сетке */
+.cal-modal__type .csel-trigger {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.1);
+    border-left: 3px solid var(--cal-type-color, #027ef2);
+    border-radius: 7px;
+    font-size: 13px;
 }
 
-.cal-modal__select option {
+.cal-modal__type .csel-dropdown {
     background: #20252b;
 }
 

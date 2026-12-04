@@ -65,7 +65,10 @@ it('sends filters to the server and keeps only the latest answer', async () => {
     expect(screen.queryByText('Устаревший ответ')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Мои темы' })).toHaveAttribute('aria-pressed', 'true');
 
-    await user.selectOptions(screen.getByLabelText('Лабораторная'), 'l2');
+    // Фильтр по работе — свой выпадающий список (UI-23), не системный select
+    expect(document.querySelector('select')).toBeNull();
+    await user.click(screen.getByRole('combobox', { name: 'Лабораторная' }));
+    await user.click(await screen.findByRole('option', { name: 'XSS' }));
     await waitFor(() => expect(seen.at(-1)?.get('laboratoryId')).toBe('l2'));
 
     await user.type(screen.getByLabelText('Поиск по заголовку'), '100% union');
@@ -131,7 +134,7 @@ it('works without the laboratory filter when the list of works fails', async () 
     server.use(http.get(LABS, () => HttpResponse.error()), http.get(TOPICS, () => HttpResponse.json(page([topic()]))));
     renderPage(<ForumPage />, '/forum', '/forum');
     expect(await screen.findByText(/фильтр по работе пока недоступен/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Лабораторная')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Лабораторная' })).not.toBeInTheDocument();
     expect(screen.getByText('Не работает UNION')).toBeInTheDocument();
 });
 

@@ -2,6 +2,7 @@ import { ListSkeleton } from '../../components/Skeleton/Skeleton';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { ConfirmDialog } from '../../components/Dialog/ConfirmDialog';
+import CustomSelect from '../../components/CustomSelect/CustomSelect';
 import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
 import axiosInstance from '../../utils/axiosInstance';
 import { DEMO_FALLBACK, DEMO_POSTS } from '../../utils/demoData';
@@ -243,16 +244,13 @@ const NewsFeed: React.FC<NewsFeedProps> = ({ isTeacher }) => {
                             value={formTitle}
                             onChange={e => setFormTitle(e.target.value)}
                         />
-                        <select
+                        <CustomSelect
                             className="dash-create-post-select"
                             aria-label="Категория"
-                            value={formCategory}
-                            onChange={e => setFormCategory(Number(e.target.value) as PostCategory)}
-                        >
-                            {CATEGORY_OPTIONS.map(o => (
-                                <option key={o.value} value={o.value}>{o.label}</option>
-                            ))}
-                        </select>
+                            value={String(formCategory)}
+                            onChange={value => setFormCategory(Number(value) as PostCategory)}
+                            options={CATEGORY_OPTIONS.map(o => ({ value: String(o.value), label: o.label }))}
+                        />
                     </div>
                     <textarea
                         className="dash-create-post-textarea"

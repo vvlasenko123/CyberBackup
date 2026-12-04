@@ -56,6 +56,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+    min-width: 0;
 }
 
 .trp-title {
@@ -68,8 +69,9 @@
 
 .trp-student-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 6px 10px;
 }
 
 .trp-student-name {
@@ -79,6 +81,9 @@
 }
 
 .trp-student-group {
+    /* Чип группы не переносится на две строки («ST-А»), при нехватке места уходит на новую строку целиком (UI-22) */
+    flex-shrink: 0;
+    white-space: nowrap;
     font-size: 15px;
     color: #8A94A6;
     padding: 2px 8px;

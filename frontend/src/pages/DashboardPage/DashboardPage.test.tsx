@@ -249,3 +249,33 @@ it('shows the teacher how many works wait, new questions and this week deadlines
     expect(within(week).getAllByRole('listitem')).toHaveLength(1);
     expect(within(week).getByText('через 2 дня')).toBeInTheDocument();
 });
+
+it('teacher picks the announcement category in the custom list', async () => {
+    setSession('teacher'); let body: unknown;
+    server.use(...teacherHub(),
+        http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [], totalCount: 0 })),
+        http.post(`${API}/public/api/v1/posts`, async ({ request }) => { body = await request.json(); return new HttpResponse(null, { status: 201 }); }));
+    renderPage(<DashboardPage />); const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '+ Объявление' }));
+    const category = screen.getByRole('combobox', { name: 'Категория' });
+    expect(category).toHaveTextContent('Информация');
+    await user.click(category);
+    await user.click(screen.getByRole('option', { name: 'Событие' }));
+    expect(category).toHaveTextContent('Событие');
+    await user.type(screen.getByPlaceholderText('Заголовок'), 'Зачёт'); await user.type(screen.getByPlaceholderText('Текст объявления...'), 'В пятницу');
+    await user.click(screen.getByRole('button', { name: 'Опубликовать' }));
+    await waitFor(() => expect(body).toEqual({ title: 'Зачёт', content: 'В пятницу', category: 0 }));
+});
+
+it('says how long ago the oldest work was submitted without rounding minutes up to an hour', async () => {
+    setSession('teacher');
+    // Свой ответ сводки — первым: в одном server.use срабатывает первый подходящий
+    server.use(
+        http.get(`${API}/public/api/v1/teacher/reports/summary`, () => HttpResponse.json({
+            pending: 1, pendingLong: 0, revision: 0, accepted: 0, total: 1, oldestPendingAtUtc: new Date(Date.now() - 6 * 60 * 1000 - 5000).toISOString(), longWaitDays: 5,
+        })),
+        ...teacherHub(),
+        http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [], totalCount: 0 })));
+    renderPage(<DashboardPage />);
+    expect(await screen.findByText(/Самая старая сдана 6 минут назад\./)).toBeInTheDocument();
+});

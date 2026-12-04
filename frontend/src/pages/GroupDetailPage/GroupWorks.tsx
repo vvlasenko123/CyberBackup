@@ -15,6 +15,7 @@ export type GroupWork = {
 const TEXT = {
     columns: ['Работа', 'Срок', 'Сдали', 'Состояние'],
     noDeadline: 'без срока',
+    deadlineLabel: 'Срок: ',
     of: (done: number, total: number) => `${done} из ${total}`,
     progress: (title: string, done: number, total: number) => `${title}: сдали ${done} из ${total}`,
     draft: 'Черновик',
@@ -62,12 +63,16 @@ export function GroupWorks({ works, assignHref }: { works: GroupWork[]; assignHr
                     const percent = work.students ? Math.round((work.submitted / work.students) * 100) : 0;
                     const current = state(work, now);
                     return <tr key={work.laboratoryId}>
-                        <td>
+                        <td className="gdp-work__cell gdp-work__cell--title">
                             <Link className="gdp-work__title" to={`/labs/${work.laboratoryId}`}>{work.title}</Link>
                             {work.assignedToAll && <span className="gdp-work__note">{TEXT.allGroups}</span>}
                         </td>
-                        <td className="gdp-work__date">{work.deadlineAtUtc ? SHORT.format(new Date(work.deadlineAtUtc)) : TEXT.noDeadline}</td>
-                        <td>
+                        <td className="gdp-work__cell gdp-work__cell--date gdp-work__date">
+                            {/* В карточке (узкий экран) заголовков колонок нет — подпись видна прямо в ячейке */}
+                            <span className="gdp-work__cell-label">{TEXT.deadlineLabel}</span>
+                            {work.deadlineAtUtc ? SHORT.format(new Date(work.deadlineAtUtc)) : TEXT.noDeadline}
+                        </td>
+                        <td className="gdp-work__cell gdp-work__cell--progress">
                             <div className="gdp-progress">
                                 <progress max={Math.max(1, work.students)} value={work.submitted}
                                     aria-label={TEXT.progress(work.title, work.submitted, work.students)}
@@ -75,7 +80,7 @@ export function GroupWorks({ works, assignHref }: { works: GroupWork[]; assignHr
                                 <span className="gdp-progress__text">{TEXT.of(work.submitted, work.students)}</span>
                             </div>
                         </td>
-                        <td><span className={`gdp-chip gdp-chip--${current.tone}`}>{current.label}</span></td>
+                        <td className="gdp-work__cell gdp-work__cell--state"><span className={`gdp-chip gdp-chip--${current.tone}`}>{current.label}</span></td>
                     </tr>;
                 })}
             </tbody>

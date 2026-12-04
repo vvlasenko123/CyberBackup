@@ -85,7 +85,7 @@ export const Sidebar: React.FC<Props> = ({ role, user, onLogout, open = false, o
                 </button>
 
                 <div className="sidebar__logout-wrap">
-                    <button className="sidebar__logout" onClick={() => setShowLogoutConfirm(true)}>
+                    <button className="sidebar__logout" aria-label="Выйти из аккаунта" onClick={() => setShowLogoutConfirm(true)}>
                         <Icon name="logout" size={18} />
                     </button>
 

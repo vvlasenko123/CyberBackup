@@ -57,7 +57,8 @@ describe('CopyLabsDialog', () => {
         await user.click(screen.getByRole('radio', { name: 'Новая дата' }));
         await user.click(screen.getByRole('button', { name: 'Скопировать' }));
         expect(screen.getByText('Выберите дату')).toBeInTheDocument();
-        await user.type(screen.getByLabelText('Дата и время'), '2001-01-01T10:00');
+        await user.type(screen.getByRole('textbox', { name: 'Дата и время' }), '010120011000');
+        expect(screen.getByRole('textbox', { name: 'Дата и время' })).toHaveValue('01.01.2001, 10:00');
         await user.click(screen.getByRole('button', { name: 'Скопировать' }));
         expect(screen.getByText('Дата уже прошла — выберите будущую')).toBeInTheDocument();
     });
@@ -121,8 +122,13 @@ describe('CopyLabsDialog', () => {
         expect(screen.queryByLabelText('Название копии')).not.toBeInTheDocument();
         expect(screen.getByRole('radio', { name: /Новый — флаги прошлого периода/ })).toBeChecked();
         await user.click(screen.getByRole('radio', { name: /Тот же/ }));
-        await user.click(screen.getAllByText('Все группы')[0]);
-        await user.click(await screen.findByRole('checkbox', { name: 'РИ-101' }));
+        await user.click(screen.getByRole('button', { name: 'Группы Все группы' }));
+        await user.click(await screen.findByRole('option', { name: 'РИ-101' }));
+        // Escape закрывает список групп, а не окно копирования
+        await user.keyboard('{Escape}');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Скопировать работы: 2' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Группы РИ-101' })).toHaveFocus();
         await user.click(screen.getByRole('button', { name: 'Скопировать' }));
         expect(await screen.findByRole('dialog', { name: 'Скопировано: 1. Ошибок: 1' })).toBeInTheDocument();
         expect(screen.getByRole('listitem')).toHaveTextContent('Флаги — Новый срок уже прошёл');

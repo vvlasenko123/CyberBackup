@@ -53,7 +53,7 @@ it('shows the file, the student and work, the history, the comment and the decis
     server.use(http.get(`${reportsApi}/r1`, () => HttpResponse.json(detail('r1'))));
     renderReview('/teacher/reports/r1');
 
-    expect(await screen.findByTitle('Предпросмотр: report-v2.pdf')).toHaveAttribute('src', 'blob:r1/v2');
+    expect(await screen.findByTitle('Предпросмотр: report-v2.pdf')).toHaveAttribute('src', 'blob:r1/v2#toolbar=0&navpanes=0');
     expect(screen.getByRole('heading', { name: 'Работа r1' })).toBeInTheDocument();
     expect(screen.getAllByText('Студент r1').length).toBeGreaterThan(0);
     expect(screen.getByText('РИ-101')).toBeInTheDocument();
@@ -75,7 +75,7 @@ it('switches the viewer to an earlier version and remembers it in the address', 
     const older = within(screen.getByRole('region', { name: 'История версий' })).getByRole('button', { name: /v1/ });
     await user.click(older);
 
-    expect(await screen.findByTitle('Предпросмотр: report-v1.pdf')).toHaveAttribute('src', 'blob:r1/v1');
+    expect(await screen.findByTitle('Предпросмотр: report-v1.pdf')).toHaveAttribute('src', 'blob:r1/v1#toolbar=0&navpanes=0');
     expect(older).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('heading', { name: 'Версия 1' })).toBeInTheDocument();
 });

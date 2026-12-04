@@ -188,7 +188,8 @@ const GroupDetailPage = () => {
         .map(u => ({ id: u.id, fullName: u.fullName, email: u.email }));
     const counts: Record<Tab, number | null> = {
         students: group.students.length,
-        works: works.data ? works.data.length : null,
+        // Черновик ещё не назначен студентам: в шапке считаются только опубликованные работы
+        works: works.data ? works.data.filter((work) => work.isPublished).length : null,
         teachers: group.teachers.length,
     };
     const selectTab = (next: Tab) => {

@@ -19,3 +19,14 @@ it('opens notification history, marks read and closes on outside click', async (
     await user.click(screen.getByRole('button', { name: 'Отметить все прочитанными' })); expect(markRead).toHaveBeenCalledTimes(2);
     fireEvent.mouseDown(document.body); expect(screen.queryByText(notification.title)).not.toBeInTheDocument();
 });
+it('closes notification history on Escape and returns focus to the bell', async () => {
+    render(<NotificationBell notifications={[notification]} unreadCount={1} onMarkAllRead={vi.fn()} />);
+    const user = userEvent.setup();
+    const bell = screen.getByRole('button', { name: 'Уведомления, непрочитанных: 1' });
+    await user.click(bell);
+    expect(bell).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText(notification.title)).not.toBeInTheDocument();
+    expect(bell).toHaveFocus();
+    expect(bell).toHaveAttribute('aria-expanded', 'false');
+});

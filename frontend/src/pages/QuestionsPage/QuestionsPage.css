@@ -209,6 +209,22 @@
     max-width: 280px;
 }
 
+/* Фильтры статуса и работы — CustomSelect в стиле полей фильтра */
+.qst-filter-dropdown {
+    flex: 0 1 200px;
+    min-width: 160px;
+    box-sizing: border-box;
+}
+
+.qst-filter-dropdown .csel-trigger {
+    min-height: 36px;
+    padding: 8px 13px;
+    border-color: rgba(255, 255, 255, 0.1);
+    background: #20252b;
+    font-size: 13px;
+    font-weight: 500;
+}
+
 .qst-filter-select:focus,
 .qst-filter-input:focus {
     border-color: #027ef2;
@@ -591,6 +607,7 @@
     border-radius: 12px;
     padding: 12px 16px;
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     align-items: flex-end;
 }
@@ -680,10 +697,16 @@
     padding: 10px 0 2px;
 }
 
-/* Вложения в обсуждениях */
+/* Вложения в обсуждениях.
+   Поле сообщения не уже 360 px: в узкой колонке (окно ~800 px с меню) оно занимает всю ширину,
+   а «Прикрепить», «Закрыть» и «Отправить» переносятся строкой ниже, к правому краю (UI-24) */
 .qst-chat-bar__compose {
-    flex: 1;
+    flex: 1 1 360px;
     min-width: 0;
+}
+
+.qst-chat-actions {
+    margin-left: auto;
 }
 
 .qst-chat-bar__compose .qst-chat-bar__input {
@@ -717,7 +740,11 @@
 
 .qst-selected-files li .qst-selected-files__name {
     flex: 1;
-    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
 }
 
 .qst-selected-files li .qst-selected-files__size {
@@ -881,6 +908,7 @@
     }
 
     .qst-filter-select,
+    .qst-filter-dropdown,
     .qst-filter-input {
         width: 100%;
         min-width: 0;
@@ -1065,6 +1093,7 @@
         position: relative;
         grid-column: 1;
         grid-row: 1;
+        margin-left: 0;
     }
 
     .qst-chat-actions__toggle,

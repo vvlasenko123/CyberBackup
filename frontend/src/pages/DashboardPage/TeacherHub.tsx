@@ -3,8 +3,9 @@ import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { Skeleton, SkeletonRegion } from '../../components/Skeleton/Skeleton';
 import type { TeacherHubData } from './hubData';
 import { plural } from '../../features/labs/labStatus';
-import { agoText, weekDeadlines } from '../../features/dashboard/nextSteps';
-import { REVIEW_PATH, waitingDuration } from '../../features/review/reviewApi';
+import { weekDeadlines } from '../../features/dashboard/nextSteps';
+import { REVIEW_PATH } from '../../features/review/reviewApi';
+import { formatTimeAgo } from '../../utils/relativeTime';
 import '../../components/HeroPanel/HeroPanel.css';
 import './DashboardHub.css';
 import { serverNow } from '../../utils/serverClock';
@@ -14,7 +15,7 @@ const TEXT = {
     title: (count: number) => count === 0
         ? 'Очередь проверки пуста'
         : `${count} ${plural(count, ['работа ждёт', 'работы ждут', 'работ ждут'])} проверки`,
-    sub: (oldest: string) => `Самая старая сдана ${oldest} назад. Очередь открывается с неё, после решения — сразу следующая работа.`,
+    sub: (oldestAgo: string) => `Самая старая сдана ${oldestAgo}. Очередь открывается с неё, после решения — сразу следующая работа.`,
     subEmpty: 'Все сданные работы проверены. Новые отчёты появятся в разделе «Проверка».',
     open: 'Открыть очередь',
     summaryError: 'Не удалось посчитать работы в очереди. Проверьте соединение и попробуйте снова.',
@@ -77,7 +78,7 @@ export function TeacherHero({ summary, questions, labs }: TeacherHubData) {
             </div>
             {data ? (
                 <p className="hero-panel__sub">
-                    {data.pending > 0 && data.oldestPendingAtUtc ? TEXT.sub(waitingDuration(data.oldestPendingAtUtc, now).label) : TEXT.subEmpty}
+                    {data.pending > 0 && data.oldestPendingAtUtc ? TEXT.sub(formatTimeAgo(data.oldestPendingAtUtc, now)) : TEXT.subEmpty}
                 </p>
             ) : <ErrorBanner className="dash-hub__error" error={summary.error} onRetry={summary.reload} />}
             <ul className="dash-stats">
@@ -133,7 +134,7 @@ export function TeacherQuestions({ questions }: Pick<TeacherHubData, 'questions'
                                     <span className="dash-question__text">{question.description}</span>
                                 </span>
                                 {question.laboratoryTitle && <span className="dash-question__lab">{question.laboratoryTitle}</span>}
-                                <time className="dash-question__time" dateTime={question.createdAtUtc}>{agoText(question.createdAtUtc, now)}</time>
+                                <time className="dash-question__time" dateTime={question.createdAtUtc}>{formatTimeAgo(question.createdAtUtc, now)}</time>
                             </Link>
                         </li>
                     ))}

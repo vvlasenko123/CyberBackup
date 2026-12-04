@@ -21,6 +21,9 @@ interface Props {
     /** Подпись поля. Без неё и без aria-labelledby поле называется текущим значением. */
     'aria-label'?: string;
     'aria-labelledby'?: string;
+    /** Ошибка поля и её текст — как у обычного input в форме */
+    'aria-invalid'?: boolean;
+    'aria-describedby'?: string;
 }
 
 const TEXT = {
@@ -38,6 +41,7 @@ const PAGE_STEP = 10;
 const CustomSelect = ({
     value, onChange, options, placeholder, className, disabled, loading = false,
     id, 'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledBy,
+    'aria-invalid': ariaInvalid, 'aria-describedby': ariaDescribedBy,
 }: Props) => {
     const [open, setOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(-1);
@@ -212,6 +216,8 @@ const CustomSelect = ({
                 aria-activedescendant={expanded && activeIndex >= 0 ? optionId(activeIndex) : undefined}
                 aria-label={loading ? TEXT.loading : ariaLabel}
                 aria-labelledby={loading || ariaLabel ? undefined : [ariaLabelledBy, valueId].filter(Boolean).join(' ')}
+                aria-invalid={ariaInvalid || undefined}
+                aria-describedby={ariaDescribedBy}
                 className={`csel-trigger${expanded ? ' csel-trigger--open' : ''}${disabled ? ' csel-trigger--disabled' : ''}`}
                 onClick={() => {
                     if (inactive) return;

@@ -16,7 +16,7 @@ it('validates fields on the client, including flags in a public topic', async ()
     let posted = false;
     server.use(labs(), http.post(`${BASE}/topics`, () => { posted = true; return HttpResponse.json({ id: 'x' }); }));
     open(); const user = userEvent.setup();
-    await screen.findByRole('option', { name: 'SQL-инъекции' });
+    await screen.findByRole('combobox', { name: /^Лабораторная \(необязательно\)/ });
     await user.type(screen.getByLabelText('Заголовок'), 'ab');
     await user.click(screen.getByRole('button', { name: 'Опубликовать' }));
     expect(screen.getByLabelText('Заголовок')).toHaveAttribute('aria-invalid', 'true');
@@ -38,7 +38,8 @@ it('publishes once, links the laboratory, clears the draft and opens the topic',
         return HttpResponse.json({ id: 'new-topic' });
     }));
     open(); const user = userEvent.setup();
-    await user.selectOptions(await screen.findByLabelText('Лабораторная (необязательно)'), 'l1');
+    await user.click(await screen.findByRole('combobox', { name: /^Лабораторная \(необязательно\)/ }));
+    await user.click(await screen.findByRole('option', { name: 'SQL-инъекции' }));
     await user.type(screen.getByLabelText('Заголовок'), '  Разбор SQLi  ');
     await user.type(screen.getByLabelText('Описание'), 'Как найти колонку?');
     expect(JSON.parse(localStorage.getItem('forum:topic-draft') ?? '{}')).toMatchObject({ laboratoryId: 'l1', body: 'Как найти колонку?' });
@@ -54,12 +55,15 @@ it('keeps the text after a server failure and restores it as a draft', async () 
     server.use(labs(), http.post(`${BASE}/topics`, () =>
         HttpResponse.json({ code: 'forum.laboratory_invalid', message: 'Выберите лабораторную из списка доступных вам' }, { status: 400 })));
     const first = open(); const user = userEvent.setup();
-    await user.selectOptions(await screen.findByLabelText('Лабораторная (необязательно)'), 'l1');
+    await user.click(await screen.findByRole('combobox', { name: /^Лабораторная \(необязательно\)/ }));
+    await user.click(await screen.findByRole('option', { name: 'SQL-инъекции' }));
     await user.type(screen.getByLabelText('Заголовок'), 'Вопрос по стенду');
     await user.type(screen.getByLabelText('Описание'), 'Стенд не отвечает');
     await user.click(screen.getByRole('button', { name: 'Опубликовать' }));
     expect(await screen.findByText('Выберите лабораторную из списка доступных вам')).toBeInTheDocument();
-    expect(screen.getByLabelText('Лабораторная (необязательно)')).toHaveAttribute('aria-invalid', 'true');
+    const labField = screen.getByRole('combobox', { name: /^Лабораторная \(необязательно\)/ });
+    expect(labField).toHaveAttribute('aria-invalid', 'true');
+    expect(labField).toHaveAccessibleDescription('Выберите лабораторную из списка доступных вам');
     first.unmount();
 
     server.use(http.post(`${BASE}/topics`, () => HttpResponse.error()));
@@ -77,6 +81,6 @@ it('still allows a topic without a laboratory when the list fails', async () => 
     server.use(http.get(`${BASE}/laboratories`, () => HttpResponse.error()));
     open();
     expect(await screen.findByText(/фильтр по работе пока недоступен/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Лабораторная (необязательно)')).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: /^Лабораторная \(необязательно\)/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Опубликовать' })).toBeEnabled();
 });

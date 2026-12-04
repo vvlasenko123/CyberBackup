@@ -253,6 +253,21 @@ describe('teacher gradebook matrix', () => {
         expect(screen.queryByText('Старый ответ')).not.toBeInTheDocument();
     });
 
+    it('picks a group from the dropdown when the teacher has many groups', async () => {
+        setSession('teacher');
+        const groups = Array.from({ length: 7 }, (_, i) => ({ id: `g${i}`, name: `ГР-${i + 1}` }));
+        const requests = teacherServer({ groups });
+        renderTeacher();
+        const picker = await screen.findByRole('combobox', { name: 'Группа' });
+        expect(document.querySelector('select')).toBeNull();
+        expect(picker).toHaveTextContent('ГР-1');
+        const user = userEvent.setup();
+        await user.click(picker);
+        await user.click(screen.getByRole('option', { name: 'ГР-5' }));
+        await waitFor(() => expect(requests.at(-1)?.searchParams.get('groupName')).toBe('ГР-5'));
+        expect(decodeURIComponent(screen.getByLabelText('Address').textContent ?? '')).toContain('group=ГР-5');
+    });
+
     it('tells a teacher without groups where the gradebook will appear', async () => {
         setSession('teacher');
         teacherServer({ groups: [], onMatrix: () => HttpResponse.json(matrix({ items: [], laboratories: [], totalCount: 0 })) });

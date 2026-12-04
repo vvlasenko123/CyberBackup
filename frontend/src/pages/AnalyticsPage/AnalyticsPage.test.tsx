@@ -87,7 +87,9 @@ describe('AnalyticsPage', () => {
         expect(await screen.findByText('Средний балл')).toBeInTheDocument();
 
         expect(requests).toEqual([{ groupId: 'g-1', from: '2026-09-08', to: '2026-11-30' }]);
-        expect(screen.getByLabelText('Группа')).toHaveValue('g-1');
+        expect(screen.getByRole('combobox', { name: 'Группа БИБ-01' })).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'С' })).toHaveValue('08.09.2026');
+        expect(screen.getByRole('textbox', { name: 'По' })).toHaveValue('30.11.2026');
         expect(screen.getByText('5,6')).toBeInTheDocument();
         expect(screen.getByText('из 30 возможных')).toBeInTheDocument();
         expect(screen.getByText('26%')).toBeInTheDocument();
@@ -193,7 +195,9 @@ describe('AnalyticsPage', () => {
         render();
         await screen.findByText('5,6');
 
-        await userEvent.setup().selectOptions(screen.getByLabelText('Группа'), 'g-2');
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('combobox', { name: /^Группа/ }));
+        await user.click(screen.getByRole('option', { name: 'БИБ-02' }));
         await waitFor(() => expect(requests).toEqual(['g-1', 'g-2']));
         expect(screen.getByText('5,6').closest('.anl-content')).toHaveAttribute('aria-busy', 'true');
 
@@ -207,14 +211,14 @@ describe('AnalyticsPage', () => {
         render();
         await screen.findByText('Средний балл');
 
-        const [fromInput] = screen.getAllByDisplayValue(/2026-/);
-        fireEvent.change(fromInput, { target: { value: '2026-12-15' } });
+        const fromInput = screen.getByRole('textbox', { name: 'С' });
+        fireEvent.change(fromInput, { target: { value: '15.12.2026' } });
 
         expect(await screen.findByRole('alert')).toHaveTextContent('Начало позже конца периода');
         expect(fromInput).toHaveAttribute('aria-invalid', 'true');
         expect(requests).toHaveLength(1);
 
-        fireEvent.change(fromInput, { target: { value: '2026-11-01' } });
+        fireEvent.change(fromInput, { target: { value: '01.11.2026' } });
         await waitFor(() => expect(requests).toHaveLength(2));
         expect(requests[1]).toEqual({ groupId: 'g-1', from: '2026-11-01', to: '2026-11-30' });
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -303,5 +307,20 @@ describe('AnalyticsPage', () => {
         await waitFor(() => expect(requests).toHaveLength(2));
         expect(requests[1]).toEqual({ groupId: 'g-1', from: '2026-11-03', to: '2026-11-30' });
         expect(screen.getByRole('link', { name: 'Открыть ведомость' })).toHaveAttribute('href', '/statement');
+    });
+});
+
+describe('AnalyticsPage period calendar', () => {
+    it('picks the start of the period in the calendar and sends it as a date', async () => {
+        const requests = mockApi();
+        render();
+        await screen.findByText('Средний балл');
+        const user = userEvent.setup();
+        await user.click(screen.getAllByRole('button', { name: 'Выбрать дату' })[0]);
+        const dialog = screen.getByRole('dialog', { name: 'Выбор даты' });
+        await user.click(within(dialog).getByRole('button', { name: /, 1 сентября 2026/ }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'С' })).toHaveValue('01.09.2026');
+        await waitFor(() => expect(requests.at(-1)).toEqual({ groupId: 'g-1', from: '2026-09-01', to: '2026-11-30' }));
     });
 });

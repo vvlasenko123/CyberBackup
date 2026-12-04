@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { Icon } from '../../components/Icon';
+import CustomSelect from '../../components/CustomSelect/CustomSelect';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
 import { QuestionCardsSkeleton } from './QuestionsSkeleton';
@@ -172,27 +173,13 @@ function TeacherQuestionsList() {
     return (
         <div className="qst-page">
             <div className="qst-filters">
-                <select
-                    className="qst-filter-select"
-                    value={statusFilter}
-                    onChange={e => setStatusFilter(e.target.value)}
-                >
-                    {STATUS_OPTIONS.map(o => (
-                        <option key={o.value} value={o.value}>{o.label}</option>
-                    ))}
-                </select>
+                <CustomSelect className="qst-filter-dropdown" aria-label={QUESTIONS_TEXT.statusFilterLabel}
+                    value={statusFilter} onChange={setStatusFilter} options={STATUS_OPTIONS} />
 
-                {labTitlesLoading ? <span className="qst-filter-select qst-control--skeleton" aria-hidden="true">{QUESTIONS_TEXT.allLabs}</span> : (
-                    <select
-                        className="qst-filter-select"
-                        value={labFilter}
-                        onChange={e => setLabFilter(e.target.value)}
-                    >
-                        <option value="">{QUESTIONS_TEXT.allLabs}</option>
-                        {labTitles.map(t => (
-                            <option key={t} value={t}>{t}</option>
-                        ))}
-                    </select>
+                {labTitlesLoading ? <span className="qst-filter-select qst-filter-dropdown qst-control--skeleton" aria-hidden="true">{QUESTIONS_TEXT.allLabs}</span> : (
+                    <CustomSelect className="qst-filter-dropdown" aria-label={QUESTIONS_TEXT.labFilterLabel}
+                        value={labFilter} onChange={setLabFilter}
+                        options={[{ value: '', label: QUESTIONS_TEXT.allLabs }, ...labTitles.map(t => ({ value: t, label: t }))]} />
                 )}
 
                 <input

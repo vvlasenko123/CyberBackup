@@ -62,7 +62,8 @@ it('attaches dropped files, shows their type and size and names the rejected one
     };
     drop([new File(['%PDF-1.7'], 'Методичка.pdf'), new File(['GIF89a'], 'схема.gif')]);
     const list = screen.getByRole('list', { name: 'Прикреплённые файлы' });
-    expect(within(list).getByText('Методичка.pdf')).toBeInTheDocument();
+    // Длинное имя обрезается многоточием, полное — в подсказке (UI-24)
+    expect(within(list).getByText('Методичка.pdf')).toHaveAttribute('title', 'Методичка.pdf');
     expect(list.querySelector('.file-type-icon--image')).toHaveTextContent('IMG');
     expect(within(list).getByText('8 Б')).toBeInTheDocument();
     expect(container.querySelector('.qst-drop-overlay')).toBeNull();
@@ -86,7 +87,7 @@ it('previews a PDF attachment in the shared viewer and returns to the chat', asy
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Предпросмотр' }));
     const dialog = await screen.findByRole('dialog', { name: 'Отчёт.pdf' });
-    expect(await within(dialog).findByTitle('Предпросмотр: Отчёт.pdf')).toHaveAttribute('src', 'blob:attachment');
+    expect(await within(dialog).findByTitle('Предпросмотр: Отчёт.pdf')).toHaveAttribute('src', 'blob:attachment#toolbar=0&navpanes=0');
     expect(auth).toMatch(/^Bearer /);
     await user.click(within(dialog).getByRole('button', { name: 'Закрыть' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

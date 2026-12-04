@@ -285,7 +285,7 @@ public sealed class LaboratoryAuthoringServiceTests
     {
         "title-empty" => Valid() with { Title = " " },
         "title-long" => Valid() with { Title = new string('a', 256) },
-        "short-long" => Valid() with { ShortDescription = new string('a', 1001) },
+        "short-long" => Valid() with { ShortDescription = new string('a', LaboratoryService.ShortDescriptionMaxLength + 1) },
         "description-empty" => Valid() with { Description = string.Empty },
         "difficulty" => Valid() with { Difficulty = (LaboratoryDifficulty)0 },
         "block-empty" => Valid() with { Block = "  " },

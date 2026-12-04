@@ -13,7 +13,7 @@ import './LabsPage.css';
 const STAFF_TEXT = {
     title: 'Мои лабораторные',
     create: '+ Создать лабораторную',
-    review: 'Отчёты студентов — в разделе «Проверка»',
+    review: 'Проверка отчётов →',
 } as const;
 
 /** Работы преподавателя: экран только для ПК (на телефоне его закрывает DeviceGate). Очередь отчётов — отдельный экран. */
@@ -39,18 +39,19 @@ const StaffLabs = ({ role }: { role: string }) => {
             {role === 'teacher' && (
                 <>
                     <div className="labs-teacher-toolbar">
-                        <div className="labs-teacher-tabs">
-                            <span className="labs-teacher-tab labs-teacher-tab--active">
-                                {STAFF_TEXT.title}
-                                <span className="labs-teacher-tab-count">{teacherLabs.activeTotal ?? 0}</span>
-                            </span>
-                            <button type="button" className="labs-teacher-tab labs-teacher-tab--link" onClick={() => navigate(REVIEW_PATH)}>
+                        {/* UI-12: заголовок со счётчиком, а не вкладка; очередь отчётов — обычная ссылка рядом с действиями */}
+                        <h2 className="labs-teacher-heading">
+                            {STAFF_TEXT.title}
+                            <span className="labs-teacher-tab-count">{teacherLabs.activeTotal ?? 0}</span>
+                        </h2>
+                        <div className="labs-teacher-actions">
+                            <button type="button" className="labs-teacher-review-link" onClick={() => navigate(REVIEW_PATH)}>
                                 {STAFF_TEXT.review}
                             </button>
+                            <button className="labs-page-create-btn" onClick={() => navigate('/labs/create')}>
+                                {STAFF_TEXT.create}
+                            </button>
                         </div>
-                        <button className="labs-page-create-btn" onClick={() => navigate('/labs/create')}>
-                            {STAFF_TEXT.create}
-                        </button>
                     </div>
 
                     {/* Список лаб препода: фильтр архива, копирование и архив (CB-21) */}

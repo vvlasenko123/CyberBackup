@@ -4,6 +4,8 @@ import axiosInstance from '../../utils/axiosInstance';
 import './CalendarPage.css';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { ConfirmDialog } from '../../components/Dialog/ConfirmDialog';
+import CustomSelect from '../../components/CustomSelect/CustomSelect';
+import DateTimeField from '../../components/DateTimeField/DateTimeField';
 import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
 import { useApiResource } from '../../hooks/useApiResource';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
@@ -209,48 +211,47 @@ export const CalendarPage: React.FC = () => {
                                     required
                                 />
                             </label>
-                            <label className="cal-modal__field">
-                                <span className="cal-modal__label">Тип события</span>
-                                <select
-                                    className="cal-modal__input cal-modal__select"
-                                    value={form.eventType}
-                                    onChange={e => setForm(f => ({ ...f, eventType: Number(e.target.value) as EventType }))}
-                                    style={{ borderLeftColor: EVENT_TYPE_COLORS[form.eventType], borderLeftWidth: 3 }}
-                                >
-                                    {(Object.entries(EVENT_TYPE_LABELS) as [string, string][]).map(([val, label]) => (
-                                        <option key={val} value={val}>{label}</option>
-                                    ))}
-                                </select>
-                            </label>
-                            <label className="cal-modal__field">
-                                <span className="cal-modal__label">Начало *</span>
-                                <input
-                                    className="cal-modal__input"
-                                    type="datetime-local"
+                            <div className="cal-modal__field">
+                                <span className="cal-modal__label" id="cal-modal-type">Тип события</span>
+                                <div className="cal-modal__type" style={{ '--cal-type-color': EVENT_TYPE_COLORS[form.eventType] } as React.CSSProperties}>
+                                    <CustomSelect
+                                        aria-labelledby="cal-modal-type"
+                                        value={String(form.eventType)}
+                                        onChange={value => setForm(f => ({ ...f, eventType: Number(value) as EventType }))}
+                                        options={(Object.entries(EVENT_TYPE_LABELS) as [string, string][]).map(([value, label]) => ({ value, label }))}
+                                    />
+                                </div>
+                            </div>
+                            <div className="cal-modal__field">
+                                <label className="cal-modal__label" htmlFor="cal-modal-start">Начало *</label>
+                                <DateTimeField
+                                    id="cal-modal-start"
+                                    inputClassName="cal-modal__input"
                                     value={form.startsAtUtc}
-                                    onChange={e => setForm(f => ({ ...f, startsAtUtc: e.target.value }))}
+                                    onChange={value => setForm(f => ({ ...f, startsAtUtc: value }))}
                                     required
                                 />
-                            </label>
-                            <label className="cal-modal__field">
-                                <span className="cal-modal__label">Конец *</span>
-                                <input
-                                    className="cal-modal__input"
-                                    type="datetime-local"
+                            </div>
+                            <div className="cal-modal__field">
+                                <label className="cal-modal__label" htmlFor="cal-modal-end">Конец *</label>
+                                <DateTimeField
+                                    id="cal-modal-end"
+                                    inputClassName="cal-modal__input"
                                     value={form.endsAtUtc}
-                                    onChange={e => setForm(f => ({ ...f, endsAtUtc: e.target.value }))}
+                                    onChange={value => setForm(f => ({ ...f, endsAtUtc: value }))}
                                     required
                                 />
-                            </label>
-                            <label className="cal-modal__field">
-                                <span className="cal-modal__label">Уведомление</span>
-                                <input
-                                    className="cal-modal__input"
-                                    type="datetime-local"
+                            </div>
+                            <div className="cal-modal__field">
+                                <label className="cal-modal__label" htmlFor="cal-modal-notify">Напомнить</label>
+                                <DateTimeField
+                                    id="cal-modal-notify"
+                                    inputClassName="cal-modal__input"
                                     value={form.notifyAtUtc}
-                                    onChange={e => setForm(f => ({ ...f, notifyAtUtc: e.target.value }))}
+                                    onChange={value => setForm(f => ({ ...f, notifyAtUtc: value }))}
+                                    clearable
                                 />
-                            </label>
+                            </div>
                             {formError && <p className="cal-modal__error">{formError}</p>}
                             <div className="cal-modal__actions">
                                 <button

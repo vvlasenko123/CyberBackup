@@ -76,7 +76,7 @@ describe('reports moved to the review queue', () => {
     it('links the teacher from the lab list to the review queue instead of a duplicate tab', async () => {
         teacherData([lab]);
         renderPage(<LabsPage />, '/labs');
-        await userEvent.setup().click(await screen.findByRole('button', { name: /в разделе «Проверка»/ }));
+        await userEvent.setup().click(await screen.findByRole('button', { name: 'Проверка отчётов →' }));
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/teacher/reports');
     });
 });

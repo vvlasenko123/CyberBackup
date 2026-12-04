@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import CustomSelect from '../../components/CustomSelect/CustomSelect';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { Icon } from '../../components/Icon';
@@ -39,7 +40,6 @@ export default function ForumPage() {
     const [labs, setLabs] = useState<ForumLaboratoryOption[] | null>(null);
     const [labsFailed, setLabsFailed] = useState(false);
     const searchId = useId();
-    const labId = useId();
 
     const updateParam = (name: string, value: string | null) => {
         setParams(prev => {
@@ -143,12 +143,9 @@ export default function ForumPage() {
                 {labs === null && !labsFailed && <ForumLabFilterPlaceholder />}
                 {labs && labs.length > 0 && (
                     <div className="forum-filter">
-                        <label htmlFor={labId} className="forum-visually-hidden">{FORUM_TEXT.labFilterLabel}</label>
-                        <select id={labId} className="forum-input forum-select" value={lab}
-                            onChange={event => updateParam('lab', event.target.value || null)}>
-                            <option value="">{FORUM_TEXT.allLabs}</option>
-                            {labs.map(option => <option key={option.id} value={option.id}>{option.title}</option>)}
-                        </select>
+                        <CustomSelect className="forum-select" aria-label={FORUM_TEXT.labFilterLabel} value={lab}
+                            onChange={value => updateParam('lab', value || null)}
+                            options={[{ value: '', label: FORUM_TEXT.allLabs }, ...labs.map(option => ({ value: option.id, label: option.title }))]} />
                     </div>
                 )}
                 <div className="forum-chips" role="group" aria-label={FORUM_TEXT.statusLabel}>

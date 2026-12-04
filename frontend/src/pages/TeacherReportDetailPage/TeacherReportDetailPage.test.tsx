@@ -60,7 +60,7 @@ it('downloads the selected version through its fallback URL and releases the blo
     let name = ''; vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function(this: HTMLAnchorElement) { name = this.download; });
     renderPage(<TeacherReportDetailPage />, '/teacher/reports/:reportId', '/teacher/reports/r1');
     // Встроенный просмотр загружает выбранную версию сразу
-    expect(await screen.findByTitle('Предпросмотр: review.pdf')).toHaveAttribute('src', 'blob:review');
+    expect(await screen.findByTitle('Предпросмотр: review.pdf')).toHaveAttribute('src', 'blob:review#toolbar=0&navpanes=0');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Скачать' }));
     // Ссылка освобождается с задержкой: Safari начинает сохранение асинхронно
     await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:review'), { timeout: 2500 });

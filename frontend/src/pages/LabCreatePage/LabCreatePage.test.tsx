@@ -23,7 +23,7 @@ const next = (user: UserEvent) => user.click(screen.getByRole('button', { name: 
 async function fillBasics(user: UserEvent) {
     await user.type(screen.getByLabelText(/^Название/), '  CSRF и подделка запросов  ');
     await user.type(screen.getByLabelText(/^Блок/), 'Веб-безопасность');
-    await user.type(screen.getByLabelText(/^Максимум баллов/), '120');
+    await user.type(screen.getByLabelText(/^Баллы/), '120');
 }
 
 it('walks the steps, checks each one, previews the student card and creates the work with hints (m12)', async () => {
@@ -137,14 +137,50 @@ it('retries loading the groups on the groups step and limits the work to the cho
     await next(user);
     await user.type(screen.getByLabelText(/^Задание/), 'Задание');
     await next(user); await next(user);
-    await user.click(screen.getByText('Все группы', { selector: 'summary span' }));
+    // Сбой загрузки виден под полем, без открытия списка
     await user.click(await screen.findByRole('button', { name: 'Повторить' }));
-    await user.click(await screen.findByRole('checkbox', { name: 'Группа А' }));
-    expect(screen.getByRole('checkbox', { name: 'Все группы' })).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Группы Все группы' }));
+    await user.click(await screen.findByRole('option', { name: 'Группа А' }));
+    expect(screen.getByRole('option', { name: 'Все группы' })).toHaveAttribute('aria-selected', 'false');
+    await user.click(screen.getByRole('button', { name: 'Готово' }));
+    expect(screen.getByRole('button', { name: 'Группы Группа А' })).toHaveAttribute('aria-expanded', 'false');
     await next(user);
     expect(screen.getByText('1 группа')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Создать работу' }));
     expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/new');
     expect(body).toMatchObject({ groupIds: ['group-a'] });
     expect(attempts).toBe(2);
+});
+
+it('limits the short description, picks the difficulty in the custom list and sets the deadline in the calendar field', async () => {
+    let body: Record<string, unknown> | undefined;
+    server.use(http.post(labsApi, async ({ request }) => { body = await request.json() as Record<string, unknown>; return HttpResponse.json({ id: 'new' }); }));
+    renderPage(<LabCreatePage />, '/labs/create', '/labs/create');
+    const user = userEvent.setup({ delay: null });
+    const short = screen.getByLabelText('Краткое описание');
+    expect(short).toHaveAttribute('maxLength', '300');
+    expect(screen.getByText('0/300')).toBeInTheDocument();
+    await user.type(short, 'Одна строка');
+    expect(screen.getByText('11/300')).toBeInTheDocument();
+    const difficulty = screen.getByRole('combobox', { name: 'Сложность Лёгкая' });
+    await user.click(difficulty);
+    await user.click(screen.getByRole('option', { name: 'Сложная' }));
+    expect(difficulty).toHaveAccessibleName('Сложность Сложная');
+    await fillBasics(user);
+    await next(user);
+    await user.type(screen.getByLabelText(/^Задание/), 'Задание');
+    await next(user);
+    // На шаге флага один заголовок «Флаг», подпись раздела — только для чтения с экрана
+    expect(screen.getByRole('heading', { name: 'Флаг' })).toBeInTheDocument();
+    expect(screen.getByText('Проверка флагом')).toHaveClass('lwz-sr-only');
+    await next(user);
+    const deadline = screen.getByRole('textbox', { name: 'Срок сдачи' });
+    expect(deadline).toHaveAttribute('placeholder', 'ДД.ММ.ГГГГ, ЧЧ:ММ');
+    await user.type(deadline, '201220301830');
+    expect(deadline).toHaveValue('20.12.2030, 18:30');
+    expect(screen.getByRole('button', { name: 'Очистить' })).toBeInTheDocument();
+    await next(user);
+    await user.click(screen.getByRole('button', { name: 'Создать работу' }));
+    expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/new');
+    expect(body).toMatchObject({ shortDescription: 'Одна строка', difficulty: 3, deadlineAtUtc: new Date(2030, 11, 20, 18, 30).toISOString() });
 });

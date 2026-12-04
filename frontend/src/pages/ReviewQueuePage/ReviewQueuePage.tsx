@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import CustomSelect from '../../components/CustomSelect/CustomSelect';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { useApiResource } from '../../hooks/useApiResource';
 import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
@@ -25,13 +26,18 @@ const QUEUE_TEXT = {
     start: 'Начать с самой старой',
     tabsLabel: 'Статус отчётов',
     search: 'Студент или работа',
+    searchPlaceholder: 'ФИО или работа',
     allGroups: 'Все группы',
     allLabs: 'Все работы',
+    otherLab: 'Выбранная работа',
     groupLabel: 'Группа',
     labLabel: 'Работа',
     columns: { student: 'Студент', group: 'Группа', lab: 'Работа', version: 'Версия', waiting: 'Ждёт', submitted: 'Сдан', action: 'Действие' },
     sortOldest: 'Сначала старые',
     sortNewest: 'Сначала новые',
+    // Видимый текст кнопки — текущий порядок; подсказка говорит, что сделает нажатие
+    sortHintToNewest: 'Нажмите, чтобы сначала показать новые',
+    sortHintToOldest: 'Нажмите, чтобы сначала показать старые',
     check: 'Проверить',
     open: 'Открыть',
     more: 'Показать ещё',
@@ -162,6 +168,18 @@ export default function ReviewQueuePage() {
     const pendingTotal = overall.data?.pending ?? 0;
     const isDefaultQueue = filters.tab === 'pending' && filters.sort === 'oldest';
     const waitingColumn = filters.tab === 'pending';
+    const sortOldest = filters.sort === 'oldest';
+    // Группа из адреса, которой нет в списке (например, чужая ссылка), всё равно видна в поле
+    const groupOptions = [
+        { value: '', label: QUEUE_TEXT.allGroups },
+        ...(filters.group && !groups.data?.some(group => group.name === filters.group) ? [{ value: filters.group, label: filters.group }] : []),
+        ...(groups.data ?? []).map(group => ({ value: group.name, label: group.name })),
+    ];
+    const labOptions = [
+        { value: '', label: QUEUE_TEXT.allLabs },
+        ...(filters.lab && !labs.data?.items?.some(lab => lab.id === filters.lab) ? [{ value: filters.lab, label: QUEUE_TEXT.otherLab }] : []),
+        ...(labs.data?.items ?? []).map(lab => ({ value: lab.id, label: lab.title })),
+    ];
 
     return (
         <div className="rq-page">
@@ -202,21 +220,20 @@ export default function ReviewQueuePage() {
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                             <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
                         </svg>
-                        <input type="search" value={searchDraft} placeholder={QUEUE_TEXT.search} enterKeyHint="search"
+                        <input type="search" value={searchDraft} placeholder={QUEUE_TEXT.searchPlaceholder} enterKeyHint="search"
                             onChange={event => setSearchDraft(event.target.value)}
                             onKeyDown={event => { if (event.key === 'Enter') update({ q: searchDraft }); }} />
                     </label>
-                    <select className="rq-select" aria-label={QUEUE_TEXT.groupLabel} value={filters.group}
-                        onChange={event => update({ group: event.target.value })}>
-                        <option value="">{QUEUE_TEXT.allGroups}</option>
-                        {filters.group && !groups.data?.some(group => group.name === filters.group) && <option value={filters.group}>{filters.group}</option>}
-                        {(groups.data ?? []).map(group => <option key={group.id} value={group.name}>{group.name}</option>)}
-                    </select>
-                    <select className="rq-select" aria-label={QUEUE_TEXT.labLabel} value={filters.lab}
-                        onChange={event => update({ lab: event.target.value })}>
-                        <option value="">{QUEUE_TEXT.allLabs}</option>
-                        {(labs.data?.items ?? []).map(lab => <option key={lab.id} value={lab.id}>{lab.title}</option>)}
-                    </select>
+                    <CustomSelect className="rq-select" aria-label={QUEUE_TEXT.groupLabel} value={filters.group}
+                        onChange={value => update({ group: value })} options={groupOptions} />
+                    <CustomSelect className="rq-select" aria-label={QUEUE_TEXT.labLabel} value={filters.lab}
+                        onChange={value => update({ lab: value })} options={labOptions} />
+                    <button type="button" className="rq-sort-btn"
+                        title={sortOldest ? QUEUE_TEXT.sortHintToNewest : QUEUE_TEXT.sortHintToOldest}
+                        onClick={() => update({ sort: sortOldest ? 'newest' : 'oldest' })}>
+                        {sortOldest ? QUEUE_TEXT.sortOldest : QUEUE_TEXT.sortNewest}
+                        <span aria-hidden="true">{sortOldest ? '↓' : '↑'}</span>
+                    </button>
                 </div>
             </div>
 
@@ -244,16 +261,8 @@ export default function ReviewQueuePage() {
                                     <th scope="col" className="rq-col--group">{QUEUE_TEXT.columns.group}</th>
                                     <th scope="col">{QUEUE_TEXT.columns.lab}</th>
                                     <th scope="col">{QUEUE_TEXT.columns.version}</th>
-                                    <th scope="col" aria-sort={filters.sort === 'oldest' ? 'ascending' : 'descending'}>
-                                        <button type="button" className="rq-sort"
-                                            title={filters.sort === 'oldest' ? QUEUE_TEXT.sortNewest : QUEUE_TEXT.sortOldest}
-                                            onClick={() => update({ sort: filters.sort === 'oldest' ? 'newest' : 'oldest' })}>
-                                            {waitingColumn ? QUEUE_TEXT.columns.waiting : QUEUE_TEXT.columns.submitted}
-                                            <span aria-hidden="true">{filters.sort === 'oldest' ? '↓' : '↑'}</span>
-                                            <span className="rq-visually-hidden">
-                                                {filters.sort === 'oldest' ? QUEUE_TEXT.sortOldest : QUEUE_TEXT.sortNewest}
-                                            </span>
-                                        </button>
+                                    <th scope="col" aria-sort={sortOldest ? 'ascending' : 'descending'}>
+                                        {waitingColumn ? QUEUE_TEXT.columns.waiting : QUEUE_TEXT.columns.submitted}
                                     </th>
                                     <th scope="col"><span className="rq-visually-hidden">{QUEUE_TEXT.columns.action}</span></th>
                                 </tr>
@@ -267,16 +276,16 @@ export default function ReviewQueuePage() {
                                     const isPending = item.status === 1 || item.status === 2;
                                     return (
                                         <tr key={item.reportId}>
-                                            <td>
+                                            <td className="rq-col--student">
                                                 <span className="rq-student">
                                                     <span className={`rq-avatar rq-avatar--${avatarTone(item.studentId)}`} aria-hidden="true">{initialsOf(item.studentFullName)}</span>
                                                     <span className="rq-student__name">{item.studentFullName}</span>
                                                 </span>
                                             </td>
                                             <td className="rq-col--group rq-muted">{item.groupName ?? '—'}</td>
-                                            <td>{item.laboratoryTitle}</td>
-                                            <td><span className={`rq-chip rq-chip--${version.tone}`}>{version.text}</span></td>
-                                            <td>
+                                            <td className="rq-col--lab">{item.laboratoryTitle}</td>
+                                            <td className="rq-col--meta"><span className={`rq-chip rq-chip--${version.tone}`}>{version.text}</span></td>
+                                            <td className="rq-col--meta">
                                                 {waitingColumn
                                                     ? <span className={`rq-wait rq-wait--${waitTone}`}>{waiting.label}</span>
                                                     : <time className="rq-muted" dateTime={item.lastSubmitDateUtc}>{DATE.format(new Date(item.lastSubmitDateUtc))}</time>}

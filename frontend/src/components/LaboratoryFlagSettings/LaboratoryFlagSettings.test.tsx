@@ -59,7 +59,7 @@ const next = (user: User) => user.click(screen.getByRole('button', { name: /^Д�
 async function fillRequired(user: User) {
     await user.type(screen.getByLabelText(/^Название/), 'Работа');
     await user.type(screen.getByLabelText(/^Блок/), 'Сети');
-    await user.type(screen.getByLabelText(/^Максимум баллов/), '10');
+    await user.type(screen.getByLabelText(/^Баллы/), '10');
     await next(user);
     await user.type(screen.getByLabelText(/^Задание/), 'Описание');
     await next(user);

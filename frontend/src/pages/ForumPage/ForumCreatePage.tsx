@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import CustomSelect from '../../components/CustomSelect/CustomSelect';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { Icon } from '../../components/Icon';
 import { fieldError, parseApiError, type ApiErrorInfo } from '../../utils/apiError';
@@ -51,6 +52,7 @@ export default function ForumCreatePage() {
     const titleId = useId();
     const bodyId = useId();
     const labId = useId();
+    const labLabelId = useId();
 
     useEffect(() => {
         const controller = new AbortController();
@@ -126,17 +128,15 @@ export default function ForumCreatePage() {
                 </div>
 
                 <div className="forum-field">
-                    <label htmlFor={labId} className="forum-label">{FORUM_TEXT.labLabel}</label>
+                    <label htmlFor={labId} id={labLabelId} className="forum-label">{FORUM_TEXT.labLabel}</label>
                     {labs === null && !labsFailed ? (
                         <Skeleton height={44} />
                     ) : (
-                        <select id={labId} className="forum-input forum-select" value={draft.laboratoryId}
-                            disabled={labsFailed} aria-invalid={errors.laboratoryId ? true : undefined}
-                            aria-describedby={describe('laboratoryId')}
-                            onChange={event => update('laboratoryId', event.target.value)}>
-                            <option value="">{FORUM_TEXT.noLab}</option>
-                            {(labs ?? []).map(option => <option key={option.id} value={option.id}>{option.title}</option>)}
-                        </select>
+                        <CustomSelect id={labId} className="forum-select" value={draft.laboratoryId}
+                            disabled={labsFailed} aria-invalid={Boolean(errors.laboratoryId)}
+                            aria-labelledby={labLabelId} aria-describedby={describe('laboratoryId')}
+                            onChange={value => update('laboratoryId', value)}
+                            options={[{ value: '', label: FORUM_TEXT.noLab }, ...(labs ?? []).map(option => ({ value: option.id, label: option.title }))]} />
                     )}
                     {labsFailed && <p className="forum-hint">{FORUM_TEXT.labsUnavailable}</p>}
                     {errors.laboratoryId && <p id="laboratoryId-error" className="forum-field-error">{errors.laboratoryId}</p>}

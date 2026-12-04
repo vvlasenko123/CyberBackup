@@ -27,11 +27,11 @@ export function ReviewQueueTableSkeleton({ rows = 6 }: { rows?: number }) {
                 <tbody>
                     {Array.from({ length: rows }, (_, row) => (
                         <tr key={row}>
-                            <td><span className="rq-student"><Skeleton width={32} height={32} className="rq-avatar-skeleton" /><Skeleton width={130 - row % 3 * 16} height={14} /></span></td>
+                            <td className="rq-col--student"><span className="rq-student"><Skeleton width={32} height={32} className="rq-avatar-skeleton" /><Skeleton width={130 - row % 3 * 16} height={14} /></span></td>
                             <td className="rq-col--group"><Skeleton width={56} height={14} /></td>
-                            <td><Skeleton width={150 - row % 2 * 30} height={14} /></td>
-                            <td><Skeleton width={84} height={26} /></td>
-                            <td><Skeleton width={56} height={14} /></td>
+                            <td className="rq-col--lab"><Skeleton width={150 - row % 2 * 30} height={14} /></td>
+                            <td className="rq-col--meta"><Skeleton width={84} height={26} /></td>
+                            <td className="rq-col--meta"><Skeleton width={56} height={14} /></td>
                             <td className="rq-col--action"><Skeleton width={104} height={36} /></td>
                         </tr>
                     ))}
@@ -48,7 +48,7 @@ export default function ReviewQueueSkeleton() {
         <SkeletonRegion label={LOADING}>
             <div className="rq-toolbar">
                 <Skeleton width={420} height={44} />
-                <div className="rq-filters"><Skeleton width={220} height={44} /><Skeleton width={150} height={44} /><Skeleton width={150} height={44} /></div>
+                <div className="rq-filters"><Skeleton width={220} height={44} /><Skeleton width={150} height={44} /><Skeleton width={150} height={44} /><Skeleton width={150} height={44} /></div>
             </div>
         </SkeletonRegion>
         <ReviewQueueTableSkeleton />
