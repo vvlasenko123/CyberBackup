@@ -5,7 +5,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Api.Controllers;
 using Api.Errors;
-using Api.Mappings;
 using Api.Services.Avatars;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.Avatars;
@@ -15,7 +14,6 @@ using Application.Abstractions.Services.UserProfiles.Contracts;
 using Application.DTO.Auth;
 using Domain.Repositories;
 using Domain.User.Enums;
-using Infrastructure.AutoMapper;
 using Infrastructure.Core.Controllers.Convention;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -59,7 +57,6 @@ public sealed class ApiHostFixture : IAsyncLifetime
             .AddControllers(options => options.Conventions.Add(new BaseControllerRouteConvention()))
             .AddApplicationPart(typeof(UserAvatarController).Assembly);
 
-        builder.Services.AddCyberMapper(typeof(UserMapper).Assembly);
         builder.Services.AddHttpContextAccessor();
         builder.Services
             .AddAuthentication("Test")

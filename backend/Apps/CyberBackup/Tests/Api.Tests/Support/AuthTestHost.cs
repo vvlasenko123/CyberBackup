@@ -5,7 +5,6 @@ using System.Text;
 using Api.Auth;
 using Api.Controllers;
 using Api.Extensions;
-using Api.Mappings;
 using Application.Abstractions.Services.Auth;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.UseCases.Auth.PasswordRecovery;
@@ -21,7 +20,6 @@ using Application.DTO.Auth;
 using Application.Abstractions.Services.Mail;
 using Application.DTO.Groups;
 using Application.Features.Auth.Login;
-using AutoMapper;
 using Domain.Auth;
 using Domain.Repositories;
 using Domain.User;
@@ -142,7 +140,6 @@ internal sealed class AuthTestHost : IDisposable
             .ConfigureServices(services => {
                 services.AddCyberControllers();
                 services.AddControllers().AddApplicationPart(typeof(AuthController).Assembly);
-                services.AddSingleton<IMapper>(new MapperConfiguration(c => { c.AddProfile<AuthMapper>(); c.AddProfile<UserMapper>(); }).CreateMapper());
                 services.AddSingleton<IOptions<CyberCorsOptions>>(Options.Create(new CyberCorsOptions { Origins = ["http://localhost"] }));
                 services.AddCyberDefaultCors();
                 services.AddHealthChecks();

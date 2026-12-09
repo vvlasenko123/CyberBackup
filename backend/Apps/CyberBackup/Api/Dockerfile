@@ -10,7 +10,6 @@ COPY ["backend/Apps/CyberBackup/Api/Api.csproj", "backend/Apps/CyberBackup/Api/"
 COPY ["backend/Apps/CyberBackup/Application/Application.csproj", "backend/Apps/CyberBackup/Application/"]
 COPY ["backend/Apps/CyberBackup/Domain/Domain.csproj", "backend/Apps/CyberBackup/Domain/"]
 COPY ["backend/Apps/CyberBackup/Infrastructure/Infrastructure.csproj", "backend/Apps/CyberBackup/Infrastructure/"]
-COPY ["backend/Libs/Infrastructure/Infrastructure.AutoMapper/Infrastructure.AutoMapper.csproj", "backend/Libs/Infrastructure/Infrastructure.AutoMapper/"]
 COPY ["backend/Libs/Infrastructure/Infrastructure.Core/Infrastructure.Core.csproj", "backend/Libs/Infrastructure/Infrastructure.Core/"]
 COPY ["backend/Libs/Infrastructure/Infrastructure.Database/Infrastructure.Database.csproj", "backend/Libs/Infrastructure/Infrastructure.Database/"]
 COPY ["backend/Libs/Infrastructure/Infrastructure.Hosting/Infrastructure.Hosting.csproj", "backend/Libs/Infrastructure/Infrastructure.Hosting/"]

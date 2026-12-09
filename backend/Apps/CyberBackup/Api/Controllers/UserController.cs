@@ -2,10 +2,9 @@ using Api.Errors;
 using Infrastructure.Exceptions;
 using Api.Controllers.Models.Request;
 using Api.Controllers.Models.Response;
+using Api.Mappings;
 using Application.Abstractions.UseCases.User.Contracts;
 using Application.DTO;
-using Application.DTO.User;
-using AutoMapper;
 using Domain.User.Enums;
 using Infrastructure.Core.Controllers.Public;
 using Infrastructure.Services;
@@ -22,20 +21,17 @@ namespace Api.Controllers;
 [Route("api/v1/user")]
 public class UserController : PublicController
 {
-    private readonly IMapper _mapper;
     private readonly ICreateUserUseCaseManager _createUserUseCaseManager;
     private readonly IUpdateUserUseCaseManager _updateUserUseCaseManager;
     private readonly IDeleteUserUseCaseManager _deleteUserUseCaseManager;
     private readonly IGetUserUseCaseManager _getUserUseCaseManager;
 
     public UserController(
-        IMapper mapper,
         ICreateUserUseCaseManager createUserUseCaseManager,
         IUpdateUserUseCaseManager updateUserUseCaseManager,
         IDeleteUserUseCaseManager deleteUserUseCaseManager,
         IGetUserUseCaseManager getUserUseCaseManager)
     {
-        _mapper = mapper;
         _createUserUseCaseManager = createUserUseCaseManager;
         _updateUserUseCaseManager = updateUserUseCaseManager;
         _deleteUserUseCaseManager = deleteUserUseCaseManager;
@@ -51,7 +47,7 @@ public class UserController : PublicController
         CreateUserRequest request,
         CancellationToken token)
     {
-        var dto = _mapper.Map<UserDto>(request);
+        var dto = request.ToDto();
 
         await _createUserUseCaseManager.Execute(dto, token);
         return Created();
@@ -64,10 +60,7 @@ public class UserController : PublicController
     [HttpPut("update/{id:guid}")]
     public async Task<IActionResult> UpdateUser(Guid id, UpdateUserRequest request, CancellationToken token)
     {
-        var dto = _mapper.Map<UpdateUserDto>(request) with
-        {
-            Id = id
-        };
+        var dto = request.ToDto(id);
 
         await _updateUserUseCaseManager.Execute(dto, token);
 
@@ -100,7 +93,7 @@ public class UserController : PublicController
             throw new BusinessException(ErrorCodes.UserNotFound, "Пользователь не найден");
         }
 
-        var response = _mapper.Map<UserResponse>(user);
+        var response = user.ToResponse();
 
         return Ok(response);
     }
@@ -124,7 +117,7 @@ public class UserController : PublicController
             // Макет m07: вкладки ролей со счётчиками, фильтр группы и группы в строке
             var result = await _getUserUseCaseManager.Execute(pageQuery, search, RolesOf(role), groupId, token);
             var items = result.Items.Select(user => new UserListItemResponse(
-                    _mapper.Map<UserResponse>(user),
+                    user.ToResponse(),
                     result.GroupNames.TryGetValue(user.Id, out var names) ? names : []))
                 .ToList();
             return Ok(new UserListResponse(items, result.TotalCount, pageQuery.Page, pageQuery.PageSize,
@@ -135,7 +128,7 @@ public class UserController : PublicController
         }
 
         var users = await _getUserUseCaseManager.Execute(token);
-        var response = _mapper.Map<IReadOnlyCollection<UserResponse>>(users);
+        var response = users.ToResponses();
 
         return Ok(response);
     }

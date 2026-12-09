@@ -4,7 +4,6 @@ using System.Text.Json;
 using Api;
 using Api.Controllers;
 using Api.Extensions;
-using Api.Mappings;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.Calendar.Contracts;
 using Application.Abstractions.Services.Groups.Contracts;
@@ -16,7 +15,6 @@ using Application.DTO.Auth;
 using Application.DTO.Groups;
 using Application.DTO.Laboratories;
 using Application.DTO.Questions;
-using AutoMapper;
 using Domain.Calendar;
 using Domain.User;
 using Domain.User.Enums;
@@ -100,11 +98,6 @@ public sealed class ListPagingApiTests : IDisposable
                 services.AddSingleton<IOptions<JwtOptions>>(Options.Create(JwtSettings));
                 services.AddCyberJwtAuthentication();
                 services.AddScoped<IJwtService, JwtService>();
-                services.AddSingleton<IMapper>(new MapperConfiguration(c =>
-                {
-                    c.AddProfile<UserMapper>();
-                    c.AddProfile<CalendarEventMapper>();
-                }).CreateMapper());
                 services.AddSingleton(_users.Object);
                 services.AddSingleton(Mock.Of<ICreateUserUseCaseManager>());
                 services.AddSingleton(Mock.Of<IUpdateUserUseCaseManager>());

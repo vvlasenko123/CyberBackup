@@ -1,10 +1,8 @@
 using Api.Controllers.Models.Request;
-using Api.Controllers.Models.Response;
+using Api.Mappings;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.Calendar.Contracts;
 using Application.Abstractions.UseCases.Calendar.Contracts;
-using Application.DTO.Calendar;
-using AutoMapper;
 using Domain.Calendar;
 using Infrastructure.Exceptions;
 using Infrastructure.Core.Controllers.Public;
@@ -22,20 +20,17 @@ namespace Api.Controllers;
 [Authorize]
 public sealed class CalendarController : PublicController
 {
-    private readonly IMapper _mapper;
     private readonly ICreateCalendarEventUseCaseManager _createCalendarEventUseCaseManager;
     private readonly IGetCalendarEventsUseCaseManager _getCalendarEventsUseCaseManager;
     private readonly ICalendarEventService _calendarEventService;
     private readonly IJwtService _jwtService;
 
     public CalendarController(
-        IMapper mapper,
         ICreateCalendarEventUseCaseManager createCalendarEventUseCaseManager,
         IGetCalendarEventsUseCaseManager getCalendarEventsUseCaseManager,
         ICalendarEventService calendarEventService,
         IJwtService jwtService)
     {
-        _mapper = mapper;
         _createCalendarEventUseCaseManager = createCalendarEventUseCaseManager;
         _getCalendarEventsUseCaseManager = getCalendarEventsUseCaseManager;
         _calendarEventService = calendarEventService;
@@ -49,11 +44,11 @@ public sealed class CalendarController : PublicController
     [Authorize(Roles = AuthRoleNames.Teacher + "," + AuthRoleNames.AdminOrSuperAdmin)]
     public async Task<IActionResult> CreateEvent(CreateCalendarEventRequest request, CancellationToken token)
     {
-        var dto = _mapper.Map<CalendarEventDto>(request);
+        var dto = request.ToDto();
 
         var calendarEvent = await _createCalendarEventUseCaseManager.Execute(dto, token);
 
-        var response = _mapper.Map<CalendarEventResponse>(calendarEvent);
+        var response = calendarEvent.ToResponse();
 
         return Ok(response);
     }
@@ -81,7 +76,7 @@ public sealed class CalendarController : PublicController
         }
 
         var events = await _getCalendarEventsUseCaseManager.Execute(range, token);
-        var response = _mapper.Map<IReadOnlyCollection<CalendarEventResponse>>(events);
+        var response = events.ToResponses();
 
         return Ok(response);
     }

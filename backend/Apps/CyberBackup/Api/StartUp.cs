@@ -1,7 +1,5 @@
-using System.Reflection;
 using Application;
 using Infrastructure;
-using Infrastructure.AutoMapper;
 using Infrastructure.Core;
 using Infrastructure.Core.Controllers;
 using Infrastructure.Database;
@@ -69,7 +67,6 @@ public class StartUp
         services.AddCyberForwardedHeaders();
         services.AddCyberRateLimiting();
 
-        services.AddCyberMapper(assemblies: Assembly.GetExecutingAssembly());
         services.AddMinioStorage();
         services.AddCore();
         services.AddApplication();

@@ -18,7 +18,7 @@ flowchart LR
 
 | Компонент | Технологии | Где |
 |---|---|---|
-| API | .NET 10, ASP.NET Core контроллеры, Dapper + Npgsql, AutoMapper, SignalR, Minio SDK 7, ClosedXML/OpenXML, Serilog | `Api/Program.cs` → `Api/StartUp.cs` |
+| API | .NET 10, ASP.NET Core контроллеры, Dapper + Npgsql, SignalR, Minio SDK 7, ClosedXML/OpenXML, Serilog | `Api/Program.cs` → `Api/StartUp.cs` |
 | Фронтенд | React 19, react-router 7, axios, motion, react-day-picker, docx-preview; свой CSS рядом с компонентом | `main.tsx` → `App.tsx` |
 | База | PostgreSQL 16 (`postgres:16-alpine`), миграции — собственный контракт `IDatabaseMigration` | [database.md](database.md) |
 | Файлы | MinIO, один бакет `MinioOptions__BucketName`, объекты по префиксам | `backend/Libs/Infrastructure/Infrastucture.S3` (опечатка в имени каталога — так в коде) |

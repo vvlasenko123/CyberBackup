@@ -12,7 +12,7 @@
 
 | Часть | Стек | Точка входа |
 |---|---|---|
-| API | .NET 10, ASP.NET Core контроллеры, Dapper + Npgsql, AutoMapper 13, SignalR, Minio 7, ClosedXML, Serilog | `backend/Apps/CyberBackup/Api/Program.cs` → `HostFactory.CreateHostBuilder<StartUp>` → `Api/StartUp.cs` |
+| API | .NET 10, ASP.NET Core контроллеры, Dapper + Npgsql, SignalR, Minio 7, ClosedXML, Serilog | `backend/Apps/CyberBackup/Api/Program.cs` → `HostFactory.CreateHostBuilder<StartUp>` → `Api/StartUp.cs` |
 | Solution | `backend/Apps/CyberBackup/CyberBackup.sln` (Api, Application, Domain, Infrastructure, Libs/*, Tests, Api.Tests, Analyzer) | `backend/Directory.Build.props` подключает анализатор ко всем проектам |
 | Фронт | React 19, react-router-dom 7, axios, motion, react-day-picker, docx-preview, Vite 8, Vitest 5 + MSW 2 | `frontend/src/main.tsx` → `src/App.tsx` |
 | Деплой | Docker Compose: postgres:16-alpine, MinIO (сборка из исходников), backend, frontend | `deploy/docker-compose.dev.yml`, `deploy/docker-compose.prod.yml` |
@@ -23,7 +23,7 @@
 ```
 backend/Apps/CyberBackup/
   Api/            Controllers/ (+ Models/Request|Response), Errors/ (ApiErrors — боевой обработчик), Auth/ (cookie-фильтр),
-                  Extensions/ (JWT, ProtectedFile), Mappings/ (AutoMapper-профили), Services/ (фабрики multipart-загрузок),
+                  Extensions/ (JWT, ProtectedFile), Mappings/ (явные мапперы `ToDto()`/`ToResponse()`), Services/ (фабрики multipart-загрузок),
                   Results/ (потоковая выдача файлов), Health/, StartUp.cs, appsettings*.json
   Application/    Abstractions/Services/<Модуль>/ (сервисы + Contracts/ с интерфейсами сервисов И части репозиториев),
                   Abstractions/UseCases/<Модуль>/ (use case managers + Contracts/), DTO/<Модуль>/, ApplicationStartUp.cs
@@ -35,7 +35,7 @@ backend/Apps/CyberBackup/
   Tests/          модульные + хост-тесты на hand-written fakes (Support/Fakes.cs), без Moq
   Tests/Api.Tests TestHost + Moq; Support/AuthTestHost.cs (`configureServices` — свои сервисы хоста), Support/PostgresFactAttribute.cs
   Tests/Integration.Tests  миграции + MinIO в контейнерах (`deploy/docker-compose.test.yml`), не в solution
-backend/Libs/     Infrastructure.{Core,Database,Exceptions,AutoMapper,Hosting,Logging,Options,Swagger}, Infrastucture.S3 (опечатка в имени — так в коде),
+backend/Libs/     Infrastructure.{Core,Database,Exceptions,Hosting,Logging,Options,Swagger}, Infrastucture.S3 (опечатка в имени — так в коде),
                   Security.Auth (AuthRoleNames), Security.Host (CORS), Analyze/CyberBackup.Analyzer
 backend/Tests/    Auth.Session.Checks, Laboratory.Flag.Checks, Teacher.Analytics.Checks, Forum.Checks, Performance.Checks (замеры «было/стало» и планы auto_explain на тысячах строк) (консольные проверки на PostgreSQL), Infrastructure.Logging.Checks (редакция токенов в логах)
 backend/docs/FILE_PREVIEW.md — контракт выдачи файлов (`?inline=true`); backend/docs/API_ERRORS.md — каталог ошибок API (код → статус → сообщение → что делать); backend/docs/PERSONAL_FLAGS.md — формула персональных флагов и эталон для стендов; backend/docs/OBSERVABILITY.md — OpenTelemetry, Grafana, оповещения, поиск по traceId (CB-11); backend/docs/OPTIMIZATION.md — оптимизации CB-13 (пул, запросы лабораторных) с замерами до/после
@@ -111,7 +111,7 @@ backend/docs/FILE_PREVIEW.md — контракт выдачи файлов (`?i
 1. **Миграция**: `Infrastructure/Migrations/AddAboutToUsers_2026120xNNNN.cs` по образцу `AddContactsToUsers_202610230002.cs` + регистрация в `InfrastructureStartUp.cs`.
 2. **Домен/репозиторий**: поле в `Domain/User/UserModel.cs`, `Infrastructure/Repositories/Models/UserDbModel.cs`, SQL в `UserRepository.cs`, метод в `Domain/Repositories/IUserRepository.cs`. Обнови `Tests/Support/Fakes.cs` (`FakeUserRepository`) и схему `users` в `backend/Tests/Auth.Session.Checks/Program.cs`.
 3. **DTO/сервис**: `Application/DTO/UserProfiles/`, `Application/Abstractions/Services/UserProfiles/UserProfileService.cs` (+ `Contracts/IUserProfileService.cs`), регистрация в `ApplicationStartUp.cs`, ошибки — `ProfileException`/`ErrorCodes`.
-4. **API**: `Api/Controllers/UserProfileController.cs`, запрос `Api/Controllers/Models/Request/UpdateProfileRequest.cs`, ответ `Models/Response/UserResponse.cs` + профиль `Api/Mappings/UserMapper.cs`.
+4. **API**: `Api/Controllers/UserProfileController.cs`, запрос `Api/Controllers/Models/Request/UpdateProfileRequest.cs`, ответ `Models/Response/UserResponse.cs` + `ToResponse()` в `Api/Mappings/UserMappings.cs` (новое поле добавь и в `Tests/Api.Tests/ExplicitMappingTests.cs`).
 5. **Тесты бэкенда**: модульные в `Tests/ProfileTests.cs`, HTTP-тесты в `Tests/AvatarApiHostTests.cs` (Kestrel + `HeaderAuthHandler`) или в `Api.Tests` по образцу `AuthTestHost`/`FilePreviewTests` (TestHost, настоящий JWT, Moq-репозитории); обязательно 401, 403, чужой ресурс, валидация.
 6. **Клиент API**: `frontend/src/features/profile/profileApi.ts` (`axiosInstance`, путь `/public/api/v1/user/me`).
 7. **Страница**: `frontend/src/pages/ProfilePage/ProfilePage.tsx`, `ProfileEditModal.tsx`, `ProfilePage.css`; при новом пути — `App.tsx`, `navigation.ts`, `mobileReady.ts`.
@@ -123,7 +123,7 @@ backend/docs/FILE_PREVIEW.md — контракт выдачи файлов (`?i
 Бэкенд — локального `dotnet` нет, всё в контейнере из корня репозитория:
 
 ```bash
-# сборка + все тесты solution [запуск: 55 с, Tests 182/182, Api.Tests 116/116, 0 ошибок; предупреждения — NuGet NU1902/NU1903/NU1603/NU1510]
+# сборка + все тесты solution [запуск 09.12.2026 с PostgreSQL: Tests 471/471, Api.Tests 659/659, 0 ошибок; полная пересборка — 52 предупреждения, из NuGet только NU1603/NU1510]
 docker run --rm -v "$PWD":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet test backend/Apps/CyberBackup/CyberBackup.sln -c Release
 
 # проверки на PostgreSQL, как в CI [запуск: обе прошли, ~45 с]

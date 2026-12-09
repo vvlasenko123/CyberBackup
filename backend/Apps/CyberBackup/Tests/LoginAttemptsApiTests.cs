@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Api.Controllers;
 using Api.Errors;
-using Api.Mappings;
 using Application.Abstractions.Services.Auth;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.UseCases.Auth.Contracts;
@@ -11,7 +10,6 @@ using Application.Abstractions.UseCases.User;
 using Application.Abstractions.UseCases.User.Contracts;
 using Application.Features.Auth.Login;
 using Domain.Repositories;
-using Infrastructure.AutoMapper;
 using Infrastructure.Core.Controllers.Convention;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -53,7 +51,6 @@ public sealed class LoginAttemptsFixture : IAsyncLifetime
             .AddControllers(options => options.Conventions.Add(new BaseControllerRouteConvention()))
             .AddApplicationPart(typeof(AuthController).Assembly);
 
-        builder.Services.AddCyberMapper(typeof(UserMapper).Assembly);
         builder.Services.AddHttpContextAccessor();
         builder.Services
             .AddAuthentication("Test")
