@@ -95,6 +95,7 @@ public static class InfrastructureStartUp
         services.AddTransient<IDatabaseMigration, AddNotificationAndReportQueueIndexes_202612030103>();
         services.AddTransient<IDatabaseMigration, AddQuestionLaboratoryId_202612041201>();
         services.AddTransient<IDatabaseMigration, AddLaboratoryDeadlineIndex_202612041202>();
+        services.AddTransient<IDatabaseMigration, AddLaboratoryManuals_202612090001>();
         #endregion
 
         #region repositories
@@ -106,6 +107,8 @@ public static class InfrastructureStartUp
         services.AddScoped<ILaboratoryRepository, LaboratoryRepository>();
         services.AddScoped<ILaboratoryLifecycleRepository, LaboratoryLifecycleRepository>();
         services.AddScoped<ILaboratoryReportFileStorage, LaboratoryReportFileStorage>();
+        services.AddScoped<ILaboratoryManualRepository, LaboratoryManualRepository>();
+        services.AddScoped<ILaboratoryManualStorage, LaboratoryManualStorage>();
         services.AddScoped<IGroupRepository, GroupRepository>();
         services.AddScoped<IGroupAnalyticsRepository, GroupAnalyticsRepository>();
         services.AddScoped<IPostRepository, PostRepository>();

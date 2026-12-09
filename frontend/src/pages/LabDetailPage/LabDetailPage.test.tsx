@@ -282,5 +282,41 @@ describe('teacher archive and copy (CB-21)', () => {
         await user.click(screen.getByRole('button', { name: '«Сети 2025»' }));
         expect(await screen.findByText('Старое условие')).toBeInTheDocument();
         expect(screen.queryByText('Скопировано из')).not.toBeInTheDocument();
+    }, 15_000); // ждёт ленивый диалог до 10 с — лимит теста должен быть больше
+});
+
+describe('manual (методичка) in the work card', () => {
+    const manual = { id: 'm1', fileName: 'Методичка ЛР-5.pdf', contentType: 'application/pdf', sizeBytes: 2048 };
+
+    it('lets the assigned student download the manual from the card by the student route', async () => {
+        setSession();
+        let downloads = 0;
+        vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:manual');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+        server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({ ...labDetail, manual })),
+            http.get(`${API}/public/api/v1/laboratories/lab-1/manual`, () => { downloads++; return new HttpResponse('%PDF-1.7', { headers: { 'Content-Type': 'application/pdf' } }); }));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        const section = await screen.findByRole('region', { name: 'Методичка' });
+        expect(within(section).getByText('Методичка ЛР-5.pdf')).toBeInTheDocument();
+        expect(within(section).getByText('2 КБ')).toBeInTheDocument();
+        expect(within(section).getByRole('button', { name: 'Предпросмотр' })).toBeInTheDocument();
+        await userEvent.setup().click(within(section).getByRole('button', { name: 'Скачать Методичка ЛР-5.pdf' }));
+        await vi.waitFor(() => expect(downloads).toBe(1));
+    });
+
+    it('shows no manual block for an old work without one', async () => {
+        setSession();
+        server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json(labDetail)));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        expect(await screen.findByText('Изучите сеть')).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'Методичка' })).not.toBeInTheDocument();
+    });
+
+    it('shows the teacher the saved manual in the card', async () => {
+        setSession('teacher');
+        server.use(http.get(`${API}/public/api/v1/teacher/laboratories/lab-1`, () => HttpResponse.json({ ...labDetail, manual })));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        const section = await screen.findByRole('region', { name: 'Методичка' });
+        expect(within(section).getByText('Методичка ЛР-5.pdf')).toBeInTheDocument();
     });
 });

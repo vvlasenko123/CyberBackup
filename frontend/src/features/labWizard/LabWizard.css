@@ -351,3 +351,35 @@
     .lwz-footer__actions, .lwz-footer__actions .lwz-btn { width: 100%; }
     .lwz-icon-btn { width: 44px; height: 44px; }
 }
+
+/* Методичка в шаге «Содержание»: выбранный файл одной строкой, кнопки выбора, замены и удаления */
+.lwz-manual__file {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid #2A3441;
+    border-radius: 10px;
+}
+
+.lwz-manual__name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: #E2E8F0;
+}
+
+.lwz-manual__size {
+    flex: none;
+    color: #94A3B8;
+    font-size: 13px;
+}
+
+.lwz-manual__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}

@@ -184,3 +184,38 @@ it('limits the short description, picks the difficulty in the custom list and se
     expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/new');
     expect(body).toMatchObject({ shortDescription: 'Одна строка', difficulty: 3, deadlineAtUtc: new Date(2030, 11, 20, 18, 30).toISOString() });
 });
+
+async function createWithManual(user: UserEvent, fileName: string) {
+    await fillBasics(user);
+    await next(user);
+    await user.type(screen.getByLabelText(/^Задание/), 'Короткое условие, подробности в методичке');
+    await user.upload(screen.getByLabelText('Методичка'), new File(['%PDF-1.7'], fileName, { type: 'application/pdf' }));
+    await next(user); await next(user); await next(user);
+    expect(screen.getByText(`методичка «${fileName}»`)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Создать работу' }));
+}
+
+it('creates the work, then uploads the chosen manual to it', async () => {
+    const calls: string[] = [];
+    server.use(http.post(labsApi, () => { calls.push('create'); return HttpResponse.json({ id: 'new' }); }),
+        http.put(`${labsApi}/new/manual`, async ({ request }) => {
+            calls.push(`manual ${((await request.formData()).get('file') as File).name}`);
+            return HttpResponse.json({ id: 'm1', fileName: 'ЛР-5.pdf', contentType: 'application/pdf', sizeBytes: 8 });
+        }));
+    renderPage(<LabCreatePage />, '/labs/create', '/labs/create');
+    const user = userEvent.setup({ delay: null });
+    await createWithManual(user, 'ЛР-5.pdf');
+    expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/new');
+    expect(calls).toEqual(['create', 'manual ЛР-5.pdf']);
+});
+
+it('sends the teacher to editing when the work is created but the manual upload fails, instead of creating a duplicate', async () => {
+    let creates = 0;
+    server.use(http.post(labsApi, () => { creates++; return HttpResponse.json({ id: 'new' }); }),
+        http.put(`${labsApi}/new/manual`, () => HttpResponse.json({ code: 'laboratory_manual.invalid_file_type', message: 'x' }, { status: 400 })));
+    renderPage(<LabCreatePage />, '/labs/create', '/labs/create');
+    const user = userEvent.setup({ delay: null });
+    await createWithManual(user, 'broken.pdf');
+    expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/new/edit');
+    expect(creates).toBe(1);
+});

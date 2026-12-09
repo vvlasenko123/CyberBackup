@@ -8,6 +8,8 @@ import { LAB_MOBILE_TEXT, parseCredentials } from './labDetailText';
 import type { FlagLock } from './flagAttempts';
 import type { MobileHint, MobileLab } from './StudentLabMobile';
 import '../../components/HeroPanel/HeroPanel.css';
+import LabManualCard from '../../features/labManual/LabManualCard';
+import { studentManualUrl } from '../../features/labManual/labManual';
 import { serverNow } from '../../utils/serverClock';
 
 /** Карточка работы студента на компьютере (редизайн, макет m05): шапка со сроком и лентой статусов, одна главная кнопка. */
@@ -150,6 +152,9 @@ export default function StudentLabDesktop({ lab, hints, flagLock, openingHintId,
                             <p className="lab-d-card__note">{TEXT.selectable}</p>
                         </section>
                     )}
+
+                    {lab.manual && <LabManualCard manual={lab.manual} url={studentManualUrl(lab.id)} className="lab-d-card"
+                        titleClassName="lab-d-card__title" />}
 
                     {sortedHints.length > 0 && (
                         <section className="lab-d-card" aria-labelledby="lab-d-hints">

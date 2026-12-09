@@ -128,4 +128,11 @@ describe('LabDetailPage on a phone (CB-23)', () => {
         await userEvent.setup().click(screen.getByRole('button', { name: 'Открыть отчёт' }));
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/lab-1/report');
     });
+    it('opens the manual from the same card on a phone', async () => {
+        server.use(http.get(DETAIL, () => HttpResponse.json(lab({ manual: { id: 'm1', fileName: 'Методичка.pdf', contentType: 'application/pdf', sizeBytes: 1024 } }))));
+        open();
+        const section = await screen.findByRole('region', { name: 'Методичка' });
+        expect(within(section).getByRole('button', { name: 'Предпросмотр' })).toBeInTheDocument();
+        expect(within(section).getByRole('button', { name: 'Скачать Методичка.pdf' })).toBeInTheDocument();
+    });
 });

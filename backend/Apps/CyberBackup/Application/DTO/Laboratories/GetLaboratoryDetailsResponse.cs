@@ -48,5 +48,10 @@ public sealed record GetLaboratoryDetailsResponse
     /// Состояние лимита попыток сдачи флага для текущего студента; null, если у работы нет флага
     /// </summary>
     public FlagAttemptStatus? FlagAttempts { get; init; }
+
+    /// <summary>
+    /// Методичка к заданию; null — работа без методички
+    /// </summary>
+    public LaboratoryManualDto? Manual { get; init; }
 }
 

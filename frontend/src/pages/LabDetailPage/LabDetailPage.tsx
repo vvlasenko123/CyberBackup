@@ -13,6 +13,8 @@ import HintConfirmDialog from './HintConfirmDialog';
 import { HINT_CONFIRM_TEXT, LAB_MOBILE_TEXT } from './labDetailText';
 import { serverNow } from '../../utils/serverClock';
 import Icon from '../../components/Icon';
+import LabManualCard from '../../features/labManual/LabManualCard';
+import { teacherManualUrl, type LabManual } from '../../features/labManual/labManual';
 
 type LabDifficulty = 1 | 2 | 3;
 
@@ -52,6 +54,7 @@ type StudentLabDetail = {
     hints: StudentHint[];
     report: { reportId: string; status: number } | null;
     flagAttempts?: FlagAttempts | null;
+    manual?: LabManual | null;
 };
 
 type TeacherHint = {
@@ -83,6 +86,7 @@ type TeacherLabDetail = {
     archivedAtUtc?: string | null;
     sourceLaboratoryId?: string | null;
     sourceLaboratoryTitle?: string | null;
+    manual?: LabManual | null;
 };
 
 const CopyLabsDialog = lazy(() => import('../../features/labLifecycle/CopyLabsDialog'));
@@ -316,6 +320,9 @@ const TeacherView = ({ lab, onBack, onEdit, onOpen, onArchiveChange }: TeacherVi
                         )}
                     </div>
                 )}
+
+                {lab.manual && <LabManualCard manual={lab.manual} url={teacherManualUrl(lab.id)} className="lab-detail-card"
+                    titleClassName="lab-detail-card-title" />}
 
                 {lab.hints.length > 0 && (
                     <div className="lab-detail-card">

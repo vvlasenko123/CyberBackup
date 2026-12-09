@@ -67,6 +67,10 @@ public static class ErrorCodes
     public const string LaboratoryHintOrderInvalid = "laboratory_hint.order_invalid";
     public const string LaboratoryHintPenaltyInvalid = "laboratory_hint.penalty_invalid";
     public const string LaboratoryHintTextRequired = "laboratory_hint.text_required";
+    public const string LaboratoryManualFileRequired = "laboratory_manual.file_required";
+    public const string LaboratoryManualFileTooLarge = "laboratory_manual.file_too_large";
+    public const string LaboratoryManualInvalidFileType = "laboratory_manual.invalid_file_type";
+    public const string LaboratoryManualNotFound = "laboratory_manual.not_found";
     public const string LaboratoryReportAcceptedFinal = "laboratory_report.accepted_final";
     public const string LaboratoryReportDeadlineExpired = "laboratory_report.deadline_expired";
     public const string LaboratoryReportFileRequired = "laboratory_report.file_required";

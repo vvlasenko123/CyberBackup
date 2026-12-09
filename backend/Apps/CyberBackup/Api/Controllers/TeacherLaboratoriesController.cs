@@ -1,3 +1,5 @@
+using Api.Controllers.Models.Request.Laboratories;
+using Api.Extensions;
 using Application.Abstractions.Services.Laboratories.Contracts;
 using Application.DTO.Laboratories;
 using Infrastructure.Core.Controllers.Public;
@@ -15,6 +17,9 @@ namespace Api.Controllers;
 [Route("api/v1/teacher/laboratories")]
 public sealed class TeacherLaboratoriesController : PublicController
 {
+    // Методичка до 20 МБ (проверяется в сервисе) + запас на multipart; глобальный лимит Kestrel — 1 МБ
+    private const long MaxManualUploadRequestBytes = 21 * 1024 * 1024;
+
     private readonly ILaboratoryService _laboratoryService;
 
     public TeacherLaboratoriesController(ILaboratoryService laboratoryService)
@@ -77,6 +82,60 @@ public sealed class TeacherLaboratoriesController : PublicController
         var result = Ok();
 
         return result;
+    }
+
+    /// <summary>
+    /// Приложить или заменить методичку к заданию (PDF или DOCX до 20 МБ)
+    /// </summary>
+    [HttpPut("{laboratoryId:guid}/manual")]
+    // Без [Consumes]: иначе запрос без прав получал бы 415 раньше 401/403
+    [RequestSizeLimit(MaxManualUploadRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxManualUploadRequestBytes)]
+    public async Task<IActionResult> UploadManual(
+        Guid laboratoryId,
+        [FromForm] UploadLaboratoryManualRequest request,
+        [FromServices] ILaboratoryManualService manualService,
+        CancellationToken cancellationToken)
+    {
+        var file = request.File is null
+            ? new UploadLaboratoryReportFileDto(Stream.Null, string.Empty, string.Empty, 0)
+            : new UploadLaboratoryReportFileDto(request.File.OpenReadStream(), request.File.FileName, request.File.ContentType,
+                request.File.Length);
+        var response = await manualService.ReplaceAsync(laboratoryId, file, cancellationToken);
+
+        return Ok(response);
+    }
+
+    /// <summary>
+    /// Убрать методичку из работы
+    /// </summary>
+    [HttpDelete("{laboratoryId:guid}/manual")]
+    public async Task<IActionResult> DeleteManual(
+        Guid laboratoryId,
+        [FromServices] ILaboratoryManualService manualService,
+        CancellationToken cancellationToken)
+    {
+        await manualService.RemoveAsync(laboratoryId, cancellationToken);
+
+        return NoContent();
+    }
+
+    /// <summary>
+    /// Открыть или скачать методичку работы (автор или администратор)
+    /// </summary>
+    [HttpGet("{laboratoryId:guid}/manual")]
+    public async Task<IActionResult> DownloadManual(
+        Guid laboratoryId,
+        [FromServices] ILaboratoryManualService manualService,
+        [FromServices] ILaboratoryManualStorage manualStorage,
+        CancellationToken cancellationToken,
+        [FromQuery] bool inline = false)
+    {
+        var manual = await manualService.GetForTeacherAsync(laboratoryId, cancellationToken);
+
+        return this.ProtectedFile(manual.ContentType, manual.FileName, manual.SizeBytes, inline,
+            (destination, offset, length, ct) => manualStorage.CopyToAsync(manual.StoragePath, destination, offset, length, ct),
+            versionTag: manual.Id);
     }
 
     /// <summary>

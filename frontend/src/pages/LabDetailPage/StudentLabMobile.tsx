@@ -9,6 +9,8 @@ import StandKeyCard from './StandKeyCard';
 import { LAB_MOBILE_TEXT, parseCredentials } from './labDetailText';
 import type { FlagAttempts, FlagLock } from './flagAttempts';
 import '../../components/MobileUi/MobileUi.css';
+import LabManualCard from '../../features/labManual/LabManualCard';
+import { studentManualUrl, type LabManual } from '../../features/labManual/labManual';
 import { serverNow } from '../../utils/serverClock';
 
 export type MobileHint = { id: string; orderNumber: number; title: string | null; penaltyPoints: number; isOpened: boolean; text: string | null };
@@ -34,6 +36,8 @@ export type MobileLab = {
     allowReportUpload: boolean;
     deadlineAtUtc: string | null;
     flagAttempts?: FlagAttempts | null;
+    /** Методичка к заданию; null — без методички */
+    manual?: LabManual | null;
 };
 
 type Props = {
@@ -154,6 +158,9 @@ export default function StudentLabMobile({ lab, hints, flagLock, openingHintId, 
                     {lab.goal && <p className="lab-m-text"><strong>{LAB_MOBILE_TEXT.goal}:</strong> {lab.goal}</p>}
                 </section>
             )}
+
+            {lab.manual && <LabManualCard manual={lab.manual} url={studentManualUrl(lab.id)} className="lab-m-card"
+                titleClassName="lab-m-card__title" headingLevel="h2" />}
 
             {lab.narrative && (
                 <section className="lab-m-card" aria-labelledby="lab-m-legend">
