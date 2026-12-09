@@ -2,6 +2,7 @@ import LabDetailSkeleton from './LabDetailSkeleton';
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { reviewPathOf } from '../../features/review/reviewApi';
+import { labQuestionsPath } from '../../features/questions/labQuestions';
 import axiosInstance from '../../utils/axiosInstance';
 import { lockFromSeconds } from './flagAttempts';
 import type { FlagAttempts, FlagLock } from './flagAttempts';
@@ -57,7 +58,7 @@ type StudentLabDetail = {
     canResubmitReport: boolean;
     deadlineAtUtc: string | null;
     hints: StudentHint[];
-    report: { reportId: string; status: number } | null;
+    report: { reportId: string; status: number; teacherComment?: string | null } | null;
     flagAttempts?: FlagAttempts | null;
     manual?: LabManual | null;
 };
@@ -103,6 +104,7 @@ const TEACHER_TEXT = {
     restore: 'Вернуть из архива',
     edit: 'Редактировать',
     reports: 'Отчёты по работе',
+    questions: 'Вопросы студентов по работе',
     copiedFrom: 'Скопировано из',
     archivedTitle: 'Работа в архиве',
     archivedBody: (date: string) => `С ${date} её не видят студенты и её нельзя назначить. Отчёты, оценки и ведомость сохранены. Чтобы изменить работу, верните её из архива.`,
@@ -410,6 +412,9 @@ const TeacherView = ({ lab, onBack, onEdit, onOpen, onArchiveChange }: TeacherVi
                         </button>
                         <Link className="lab-detail-btn-outline lab-detail-btn-link" to={reviewPathOf({ tab: 'all', sort: 'oldest', group: '', lab: lab.id, q: '' })}>
                             {TEACHER_TEXT.reports}
+                        </Link>
+                        <Link className="lab-detail-btn-outline lab-detail-btn-link" to={labQuestionsPath(lab.id)} state={{ labTitle: lab.title }}>
+                            {TEACHER_TEXT.questions}
                         </Link>
                         <button type="button" className="lab-detail-btn-outline" onClick={() => setDialog('copy')}>
                             {TEACHER_TEXT.copy}

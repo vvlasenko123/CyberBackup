@@ -396,3 +396,36 @@ it('names the report step as a task until the report is handed in', async () => 
     expect(current).toHaveTextContent('Сдать отчёт');
     expect(track).not.toHaveTextContent('Отчёт сдан');
 });
+
+it('shows the teacher comment on the work card while the report waits for a fix, with a working link', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({
+        ...labDetail, reportStatus: 3, report: { reportId: 'r1', status: 3, teacherComment: 'Добавьте вывод, образец: https://example.org/guide' },
+    })));
+    renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+    const card = await screen.findByRole('region', { name: 'Комментарий преподавателя' });
+    expect(card).toHaveTextContent('«Добавьте вывод, образец: https://example.org/guide»');
+    expect(within(card).getByRole('link', { name: 'https://example.org/guide' })).toHaveAttribute('target', '_blank');
+});
+
+it('does not show an old comment once the report is accepted', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({
+        ...labDetail, reportStatus: 4, report: { reportId: 'r1', status: 4, teacherComment: 'Отлично' },
+    })));
+    renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+    await screen.findByRole('list', { name: 'Ход работы' });
+    expect(screen.queryByRole('region', { name: 'Комментарий преподавателя' })).not.toBeInTheDocument();
+});
+
+it.each(['student', 'teacher'])('leads the %s from the work card to the questions about this work', async role => {
+    setSession(role);
+    server.use(http.get(`${API}/public/api/v1/${role === 'teacher' ? 'teacher/' : ''}laboratories/lab-1`, () => HttpResponse.json(labDetail)));
+    render(<MemoryRouter initialEntries={['/labs/lab-1']}><Routes>
+        <Route path="/labs/:labId" element={<LabDetailPage />} />
+        <Route path="*" element={<RouteWithSearch />} />
+    </Routes></MemoryRouter>);
+    const name = role === 'teacher' ? 'Вопросы студентов по работе' : 'Мои вопросы по этой работе';
+    await userEvent.setup().click(await screen.findByRole('link', { name }));
+    expect(screen.getByLabelText('Route with search')).toHaveTextContent('/questions?labId=lab-1');
+});

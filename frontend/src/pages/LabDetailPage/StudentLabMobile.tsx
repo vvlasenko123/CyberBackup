@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { labQuestionsPath } from '../../features/questions/labQuestions';
 import CopyButton from '../../components/CopyButton/CopyButton';
 import { MobileActionBar, MobileBackBar } from '../../components/MobileUi/MobileUi';
 import { Icon } from '../../components/Icon';
@@ -13,6 +14,7 @@ import LabManualCard from '../../features/labManual/LabManualCard';
 import { studentManualUrl, type LabManual } from '../../features/labManual/labManual';
 import { serverNow } from '../../utils/serverClock';
 import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
+import { revisionCommentOf } from './labDetailText';
 
 export type MobileHint = { id: string; orderNumber: number; title: string | null; penaltyPoints: number; isOpened: boolean; text: string | null };
 
@@ -39,6 +41,8 @@ export type MobileLab = {
     flagAttempts?: FlagAttempts | null;
     /** Методичка к заданию; null — без методички */
     manual?: LabManual | null;
+    /** Отчёт студента; teacherComment — последний комментарий преподавателя */
+    report?: { teacherComment?: string | null } | null;
 };
 
 type Props = {
@@ -87,11 +91,18 @@ function ReportBanner({ lab }: { lab: MobileLab }) {
         );
     }
     if (lab.reportStatus === 3) {
+        const comment = revisionCommentOf(lab);
         return (
             <div className="lab-m-banner lab-m-banner--warning" role="status">
                 <Icon name="alertCircle" size={24} />
                 <div><p className="lab-m-banner__title">{LAB_MOBILE_TEXT.reportRevision}</p>
-                    <p className="lab-m-banner__text">{LAB_MOBILE_TEXT.reportRevisionHint}</p></div>
+                    {comment ? (
+                        <>
+                            <p className="lab-m-banner__label">{LAB_MOBILE_TEXT.teacherComment}</p>
+                            <LinkifiedText as="p" className="lab-m-banner__text lab-m-banner__quote" text={`«${comment}»`} />
+                        </>
+                    ) : <p className="lab-m-banner__text">{LAB_MOBILE_TEXT.reportRevisionHint}</p>}
+                </div>
             </div>
         );
     }
@@ -231,6 +242,7 @@ export default function StudentLabMobile({ lab, hints, flagLock, openingHintId, 
                 onClick={() => navigate(`/questions/new?labId=${encodeURIComponent(lab.id)}`)}>
                 {LAB_MOBILE_TEXT.ask}
             </button>
+            <Link className="lab-m-questions-link" to={labQuestionsPath(lab.id)} state={{ labTitle: lab.title }}>{LAB_MOBILE_TEXT.myQuestions}</Link>
 
             {lab.allowReportUpload ? (
                 <MobileActionBar note={deadlinePassed && lab.deadlineAtUtc

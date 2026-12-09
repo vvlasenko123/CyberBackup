@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { labQuestionsPath } from '../../features/questions/labQuestions';
 import CopyButton from '../../components/CopyButton/CopyButton';
 import { describeDeadline, plural, type StudentLabStatus } from '../../features/labs/labStatus';
 import FlagSubmission from './FlagSubmission';
 import StandKeyCard from './StandKeyCard';
-import { LAB_MOBILE_TEXT, parseCredentials } from './labDetailText';
+import { LAB_MOBILE_TEXT, parseCredentials, revisionCommentOf } from './labDetailText';
 import type { FlagLock } from './flagAttempts';
 import type { MobileHint, MobileLab } from './StudentLabMobile';
 import '../../components/HeroPanel/HeroPanel.css';
@@ -43,6 +44,7 @@ const TEXT = {
     question: 'Вопрос по работе',
     questionHint: 'Вопрос уйдёт преподавателю с названием этой работы.',
     ask: 'Задать вопрос',
+    myQuestions: 'Мои вопросы по этой работе',
 } as const;
 
 const deadlineDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -93,6 +95,7 @@ export default function StudentLabDesktop({ lab, hints, flagLock, openingHintId,
     const actionLabel = lab.reportStatus === 3 && !deadlinePassed && lab.allowReportUpload ? TEXT.uploadFix
         : hasReport ? TEXT.openReport : TEXT.upload;
     const uploadBlocked = !hasReport && deadlinePassed;
+    const revisionComment = revisionCommentOf(lab);
     const openReport = () => navigate(`/labs/${lab.id}/report`, { state: { labTitle: lab.title, deadlineAtUtc: lab.deadlineAtUtc } });
 
     return (
@@ -145,6 +148,12 @@ export default function StudentLabDesktop({ lab, hints, flagLock, openingHintId,
 
             <div className="lab-detail-content">
                 <div className="lab-detail-main">
+                    {revisionComment && (
+                        <section className="lab-d-card lab-d-card--revision" aria-labelledby="lab-d-revision">
+                            <h3 className="lab-d-card__title" id="lab-d-revision">{LAB_MOBILE_TEXT.teacherComment}</h3>
+                            <LinkifiedText as="p" className="lab-d-card__text" text={`«${revisionComment}»`} />
+                        </section>
+                    )}
                     {lab.narrative && (
                         <section className="lab-d-card lab-d-card--legend" aria-labelledby="lab-d-legend">
                             <h3 className="lab-d-card__title" id="lab-d-legend">{TEXT.legend}</h3>
@@ -243,6 +252,7 @@ export default function StudentLabDesktop({ lab, hints, flagLock, openingHintId,
                         <p className="lab-d-card__note">{TEXT.questionHint}</p>
                         <button type="button" className="lab-detail-btn-outline lab-d-ask"
                             onClick={() => navigate(`/questions/new?labId=${encodeURIComponent(lab.id)}`)}>{TEXT.ask}</button>
+                        <Link className="lab-d-questions-link" to={labQuestionsPath(lab.id)} state={{ labTitle: lab.title }}>{TEXT.myQuestions}</Link>
                     </section>
                 </aside>
             </div>
