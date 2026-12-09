@@ -128,7 +128,8 @@ export default function StudentLabMobile({ lab, hints, flagLock, openingHintId, 
     const deadlinePassed = Boolean(lab.deadlineAtUtc && new Date(lab.deadlineAtUtc).getTime() < now.getTime());
     const credentials = lab.credentials ? parseCredentials(lab.credentials) : null;
     const reportPath = `/labs/${lab.id}/report`;
-    const openReport = () => navigate(reportPath, { state: { labTitle: lab.title } });
+    const openReport = () => navigate(reportPath, { state: { labTitle: lab.title, deadlineAtUtc: lab.deadlineAtUtc } });
+    const hasReport = lab.reportStatus > 0;
     const sortedHints = hints.slice().sort((a, b) => a.orderNumber - b.orderNumber);
 
     return (
@@ -233,8 +234,10 @@ export default function StudentLabMobile({ lab, hints, flagLock, openingHintId, 
             {lab.allowReportUpload ? (
                 <MobileActionBar note={deadlinePassed && lab.deadlineAtUtc
                     ? LAB_MOBILE_TEXT.deadlinePassed(deadlineDate.format(new Date(lab.deadlineAtUtc))) : undefined}>
-                    <button type="button" className="m-btn m-btn--primary" onClick={openReport} disabled={deadlinePassed}>
-                        {lab.reportStatus === 3 ? LAB_MOBILE_TEXT.uploadFix : LAB_MOBILE_TEXT.upload}
+                    {/* После срока возвращённый отчёт всё равно открывается: там комментарий преподавателя и история */}
+                    <button type="button" className="m-btn m-btn--primary" onClick={openReport} disabled={deadlinePassed && !hasReport}>
+                        {deadlinePassed && hasReport ? LAB_MOBILE_TEXT.openReport
+                            : lab.reportStatus === 3 ? LAB_MOBILE_TEXT.uploadFix : LAB_MOBILE_TEXT.upload}
                     </button>
                 </MobileActionBar>
             ) : lab.reportStatus > 0 && (

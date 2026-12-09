@@ -320,3 +320,38 @@ describe('manual (методичка) in the work card', () => {
         expect(within(section).getByText('Методичка ЛР-5.pdf')).toBeInTheDocument();
     });
 });
+
+describe('no dead ends on the way to the own report (встреча 04.12)', () => {
+    it.each([1, 4])('desktop card opens the report that is under review or accepted (status %s)', async status => {
+        setSession();
+        server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({
+            ...labDetail, reportStatus: status, allowReportUpload: false, report: { reportId: 'r1', status },
+        })));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        await userEvent.setup().click(await screen.findByRole('button', { name: 'Открыть отчёт' }));
+        expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/lab-1/report');
+    });
+
+    it('after the deadline a returned report still opens instead of a disabled upload', async () => {
+        setSession();
+        server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({
+            ...labDetail, deadlineAtUtc: '2000-01-01T00:00:00Z', reportStatus: 3, allowReportUpload: true, report: { reportId: 'r1', status: 3 },
+        })));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        const open = await screen.findByRole('button', { name: 'Открыть отчёт' });
+        expect(open).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Загрузить исправление' })).not.toBeInTheDocument();
+    });
+
+    it('a failed card load offers retry and the way back to the list', async () => {
+        setSession();
+        let calls = 0;
+        server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => ++calls === 1
+            ? HttpResponse.json({ code: 'server.internal_error', message: 'x' }, { status: 500 })
+            : HttpResponse.json(labDetail)));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        expect(await screen.findByRole('button', { name: 'Лабораторные' })).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Повторить' }));
+        expect(await screen.findByText('Изучите сеть')).toBeInTheDocument();
+    });
+});

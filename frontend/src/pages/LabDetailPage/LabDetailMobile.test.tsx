@@ -135,4 +135,12 @@ describe('LabDetailPage on a phone (CB-23)', () => {
         expect(within(section).getByRole('button', { name: 'Предпросмотр' })).toBeInTheDocument();
         expect(within(section).getByRole('button', { name: 'Скачать Методичка.pdf' })).toBeInTheDocument();
     });
+    it('after the deadline a returned report opens from the pinned button instead of being disabled', async () => {
+        server.use(http.get(DETAIL, () => HttpResponse.json(lab({ deadlineAtUtc: '2000-01-01T00:00:00Z', reportStatus: 3, allowReportUpload: true, report: { reportId: 'r1', status: 3 } }))));
+        open();
+        const button = await screen.findByRole('button', { name: 'Открыть отчёт' });
+        expect(button).toBeEnabled();
+        await userEvent.setup().click(button);
+        expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/lab-1/report');
+    });
 });

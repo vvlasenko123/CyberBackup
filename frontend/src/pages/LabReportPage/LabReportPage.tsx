@@ -10,6 +10,7 @@ import { parseApiError, UPLOAD_TIMEOUT_MS } from '../../utils/apiError';
 import '../../components/HeroPanel/HeroPanel.css';
 import './LabReportPage.css';
 import { useIsPhone } from '../../hooks/useIsPhone';
+import { serverNow } from '../../utils/serverClock';
 import LabReportMobile, { type MobileReportView, type SentReport } from './LabReportMobile';
 
 const LAB_REPORT_TEXT = {
@@ -86,6 +87,8 @@ type MyReport = {
 
 type LocationState = {
     labTitle?: string;
+    /** Срок работы из карточки; без него экран берёт срок из карточки работы вместе с названием */
+    deadlineAtUtc?: string | null;
 };
 
 const STATUS_META: Record<ReportStatus, { label: string; className: string }> = {
@@ -123,6 +126,8 @@ const REPORT_VIEW_TEXT = {
     sending: 'Отправка…',
     sent: 'Отчёт отправлен. Преподаватель увидит его в очереди проверки.',
     noUpload: 'Повторная загрузка отчёта сейчас недоступна',
+    deadlineClosed: (date: string) => `Срок сдачи истёк ${date}. Новую версию отправить нельзя — напишите преподавателю.`,
+    ask: 'Задать вопрос преподавателю',
     acceptedNoUpload: 'Отчёт принят — новую версию отправлять не нужно',
     summary: 'Итог',
     summaryPending: 'Баллы появятся, когда отчёт примут.',
@@ -166,6 +171,7 @@ const LabReportContent = () => {
     const [titleLoading, setTitleLoading] = useState(!state?.labTitle);
     const [report, setReport] = useState<MyReport | null>(null);
     const [labTitle, setLabTitle] = useState(state?.labTitle ?? '');
+    const [deadlineAtUtc, setDeadlineAtUtc] = useState<string | null>(state?.deadlineAtUtc ?? null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<ScreenError | null>(null);
 
@@ -206,8 +212,11 @@ const LabReportContent = () => {
         const fetchLabTitle = async () => {
             if (state?.labTitle) return;
             try {
-                const res = await axiosInstance.get<{ title: string }>(`/public/api/v1/laboratories/${labId}`);
-                if (active) setLabTitle(res.data.title);
+                const res = await axiosInstance.get<{ title: string; deadlineAtUtc?: string | null }>(`/public/api/v1/laboratories/${labId}`);
+                if (active) {
+                    setLabTitle(res.data.title);
+                    setDeadlineAtUtc(res.data.deadlineAtUtc ?? null);
+                }
             } catch {
                 // ignore
             } finally {
@@ -308,7 +317,13 @@ const LabReportContent = () => {
         ?.filter(v => v.status === 3)
         .sort((a, b) => b.versionNumber - a.versionNumber)[0] ?? null;
 
-    const canUpload = !report || report.allowResubmit;
+    // Срок сверяется по часам сервера: после него сервер не примет версию (laboratory_report.deadline_expired)
+    const deadlinePassed = Boolean(deadlineAtUtc && new Date(deadlineAtUtc).getTime() < serverNow().getTime());
+    const canUpload = (!report || report.allowResubmit) && !deadlinePassed;
+    const closedByDeadline = deadlinePassed && (!report || report.allowResubmit)
+        ? REPORT_VIEW_TEXT.deadlineClosed(new Date(deadlineAtUtc!).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))
+        : null;
+    const askTeacher = () => navigate(`/questions/new?labId=${encodeURIComponent(labId ?? '')}`);
 
     if (loading) return <LabReportSkeleton />;
 
@@ -323,7 +338,7 @@ const LabReportContent = () => {
             versions={versions} canUpload={canUpload} revision={latestRevisionVersion}
             selectedFile={selectedFile} onFileSelect={handleFileSelect} accept={REPORT_ACCEPT}
             uploading={uploading} uploadProgress={uploadProgress} onUpload={() => void handleUpload()}
-            error={error} sent={sent}
+            error={error} sent={sent} closedNote={closedByDeadline} onAsk={askTeacher}
             onDownload={version => { if (version.fileDownloadUrl) void download(version.fileDownloadUrl, version.originalFileName); }} />;
     }
 
@@ -428,7 +443,10 @@ const LabReportContent = () => {
                         </div>
                     ) : (
                         <div className="lab-report-history-empty">
-                            {report?.status === 4 ? REPORT_VIEW_TEXT.acceptedNoUpload : REPORT_VIEW_TEXT.noUpload}
+                            {report?.status === 4 ? REPORT_VIEW_TEXT.acceptedNoUpload : closedByDeadline ?? REPORT_VIEW_TEXT.noUpload}
+                            {closedByDeadline && (
+                                <button type="button" className="lab-report-ask" onClick={askTeacher}>{REPORT_VIEW_TEXT.ask}</button>
+                            )}
                         </div>
                     )}
 

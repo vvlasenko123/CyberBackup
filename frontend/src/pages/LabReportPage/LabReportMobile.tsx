@@ -43,6 +43,9 @@ type Props = {
     error: { message: string; traceId?: string | null; retry?: () => void; retryLabel?: string } | null;
     sent: SentReport | null;
     onDownload: (version: MobileReportVersion) => void;
+    /** Почему загрузка закрыта сроком; null — закрыта статусом отчёта или открыта */
+    closedNote?: string | null;
+    onAsk?: () => void;
 };
 
 const TEXT = {
@@ -63,6 +66,7 @@ const TEXT = {
     sending: (progress: number | null) => (progress === null ? 'Отправляем…' : `Отправляем… ${progress} %`),
     progressLabel: 'Загрузка отчёта',
     uploadClosed: 'Новую версию сейчас загрузить нельзя: отчёт на проверке или уже принят.',
+    ask: 'Задать вопрос преподавателю',
     historyIntro: (title: string) => `Только ваши отчёты по работе «${title}»`,
     historyEmpty: 'Отчёты ещё не загружались',
     historyEmptyHint: 'Загрузите первую версию — она появится здесь со статусом «На проверке».',
@@ -146,7 +150,14 @@ function Panel({ id, children }: { id: MobileReportView; children: ReactNode }) 
  */
 export default function LabReportMobile(props: Props) {
     const { labId, labTitle, titleLoading, view, onViewChange, versions, canUpload, revision, selectedFile, onFileSelect, accept,
-        uploading, uploadProgress, onUpload, error, sent, onDownload } = props;
+        uploading, uploadProgress, onUpload, error, sent, onDownload, closedNote = null, onAsk } = props;
+    // Срок истёк: почему нельзя отправить и что делать — на обеих вкладках, иначе на «Истории» это не видно
+    const closedCard = closedNote ? (
+        <div className="lab-rm-empty" role="status">
+            <p>{closedNote}</p>
+            {onAsk && <button type="button" className="m-btn m-btn--secondary" onClick={onAsk}>{TEXT.ask}</button>}
+        </div>
+    ) : null;
     const navigate = useNavigate();
     const input = useRef<HTMLInputElement>(null);
     const title = labTitle || TEXT.lab;
@@ -202,7 +213,7 @@ export default function LabReportMobile(props: Props) {
                             <p className="lab-rm-revision__title">{TEXT.revisionTitle(revision.versionNumber)}</p>
                             <p className="lab-rm-revision__label">{TEXT.teacherComment}</p>
                             <p className="lab-rm-revision__comment">{revision.teacherComment || '—'}</p>
-                            <p className="lab-rm-revision__hint">{TEXT.revisionHint}</p>
+                            {!closedNote && <p className="lab-rm-revision__hint">{TEXT.revisionHint}</p>}
                         </div>
                     )}
 
@@ -224,11 +235,12 @@ export default function LabReportMobile(props: Props) {
                                     </span>
                                 </div>
                             ) : (
-                                <div className="lab-rm-drop">
+                                // Карточка выглядит как место для файла — по нажатию она и открывает выбор файла
+                                <button type="button" className="lab-rm-drop" onClick={() => input.current?.click()} disabled={uploading}>
                                     <span className="lab-rm-drop__icon"><CloudIcon /></span>
-                                    <p className="lab-rm-drop__title">{TEXT.addFile}</p>
-                                    <p className="lab-rm-muted">{TEXT.limits}</p>
-                                </div>
+                                    <span className="lab-rm-drop__title">{TEXT.addFile}</span>
+                                    <span className="lab-rm-muted">{TEXT.limits}</span>
+                                </button>
                             )}
                             <button type="button" className="m-btn m-btn--secondary" onClick={() => input.current?.click()} disabled={uploading}>
                                 {selectedFile ? TEXT.replace : TEXT.choose}
@@ -244,13 +256,14 @@ export default function LabReportMobile(props: Props) {
                             </MobileActionBar>
                         </>
                     ) : (
-                        <p className="lab-rm-empty">{TEXT.uploadClosed}</p>
+                        closedCard ?? <p className="lab-rm-empty">{TEXT.uploadClosed}</p>
                     )}
                 </Panel>
             )}
 
             {tabView === 'history' && (
                 <Panel id="history">
+                    {closedCard}
                     {versions.length === 0 ? (
                         <div className="lab-rm-empty">
                             <p className="lab-rm-card__title">{TEXT.historyEmpty}</p>

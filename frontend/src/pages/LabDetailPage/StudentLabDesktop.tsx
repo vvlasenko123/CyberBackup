@@ -21,6 +21,7 @@ const TEXT = {
     uploadFix: 'Загрузить исправленную версию',
     openReport: 'Открыть отчёт',
     fileHint: 'PDF или DOCX, до 10 МБ',
+    reportHint: 'История версий и комментарий преподавателя',
     deadlinePassed: (date: string) => `Срок сдачи истёк ${date}. Напишите преподавателю.`,
     trackLabel: 'Ход работы',
     steps: { flag: 'Флаг', submitted: 'Отчёт сдан', review: 'На проверке', revision: 'Нужны правки', accepted: 'Принят' },
@@ -86,9 +87,11 @@ export default function StudentLabDesktop({ lab, hints, flagLock, openingHintId,
     const sortedHints = hints.slice().sort((a, b) => a.orderNumber - b.orderNumber);
     const hasReport = lab.reportStatus >= 1;
     // Одна главная кнопка по состоянию: сдать, загрузить исправление или открыть отчёт
-    const actionLabel = lab.reportStatus === 3 ? TEXT.uploadFix : hasReport ? TEXT.openReport : TEXT.upload;
+    // После срока новую версию не принять: кнопка ведёт к отчёту и комментарию, а не к форме, которая получит отказ
+    const actionLabel = lab.reportStatus === 3 && !deadlinePassed && lab.allowReportUpload ? TEXT.uploadFix
+        : hasReport ? TEXT.openReport : TEXT.upload;
     const uploadBlocked = !hasReport && deadlinePassed;
-    const openReport = () => navigate(`/labs/${lab.id}/report`, { state: { labTitle: lab.title } });
+    const openReport = () => navigate(`/labs/${lab.id}/report`, { state: { labTitle: lab.title, deadlineAtUtc: lab.deadlineAtUtc } });
 
     return (
         <div className="lab-detail-page lab-d">
@@ -113,13 +116,16 @@ export default function StudentLabDesktop({ lab, hints, flagLock, openingHintId,
                             <li className="lab-d-chip">{TEXT.points(lab.maxPoints)}</li>
                         </ul>
                     </div>
-                    {lab.allowReportUpload && (
+                    {/* Отчёт на проверке, принятый или возвращённый без пересдачи тоже открывается: там история и комментарий */}
+                    {(lab.allowReportUpload || hasReport) && (
                         <div className="lab-d-hero__action">
                             <button type="button" className="hero-panel__primary lab-d-hero__button" onClick={openReport} disabled={uploadBlocked}>
                                 {actionLabel}
                             </button>
                             <span className="lab-d-hero__hint">
-                                {uploadBlocked && lab.deadlineAtUtc ? TEXT.deadlinePassed(deadlineDate.format(new Date(lab.deadlineAtUtc))) : TEXT.fileHint}
+                                {deadlinePassed && lab.deadlineAtUtc && (uploadBlocked || lab.reportStatus === 3)
+                                    ? TEXT.deadlinePassed(deadlineDate.format(new Date(lab.deadlineAtUtc)))
+                                    : actionLabel === TEXT.openReport ? TEXT.reportHint : TEXT.fileHint}
                             </span>
                         </div>
                     )}

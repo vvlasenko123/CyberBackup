@@ -13,6 +13,9 @@ import HintConfirmDialog from './HintConfirmDialog';
 import { HINT_CONFIRM_TEXT, LAB_MOBILE_TEXT } from './labDetailText';
 import { serverNow } from '../../utils/serverClock';
 import Icon from '../../components/Icon';
+import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
+import { MobileBackBar } from '../../components/MobileUi/MobileUi';
+import '../../components/MobileUi/MobileUi.css';
 import LabManualCard from '../../features/labManual/LabManualCard';
 import { teacherManualUrl, type LabManual } from '../../features/labManual/labManual';
 
@@ -128,6 +131,7 @@ const LabDetailPage = () => {
     const [hints, setHints] = useState<StudentHint[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [attempt, setAttempt] = useState(0);
 
     const [flagLock, setFlagLock] = useState<FlagLock | null>(null);
 
@@ -170,7 +174,7 @@ const LabDetailPage = () => {
         } else {
             setLoading(false);
         }
-    }, [labId, role]);
+    }, [labId, role, attempt]);
 
     const handleOpenHint = async (hintId: string) => {
         if (openingHintId) return;
@@ -210,7 +214,17 @@ const LabDetailPage = () => {
     };
 
     if (loading) return <LabDetailSkeleton />;
-    if (error) return <div className="lab-detail-error">{error}</div>;
+    // Не тупик: повторить загрузку или вернуться к списку (на телефоне шапки и нижнего меню на этом экране нет)
+    if (error) return (
+        <div className="lab-detail-page lab-detail-error-screen">
+            {isPhone
+                ? <MobileBackBar label={LAB_MOBILE_TEXT.back} onBack={() => navigate('/labs')} />
+                : <nav className="lab-detail-breadcrumb" aria-label="Навигация">
+                    <button className="lab-detail-breadcrumb-link" onClick={() => navigate('/labs')}>Лабораторные</button>
+                </nav>}
+            <ErrorBanner error={error} onRetry={() => { setError(null); setLoading(true); setAttempt(value => value + 1); }} />
+        </div>
+    );
 
     if (isStaff && teacherLab) {
         return <TeacherView key={teacherLab.id} lab={teacherLab} onBack={() => navigate('/labs')} onEdit={() => navigate(`/labs/${labId}/edit`)}

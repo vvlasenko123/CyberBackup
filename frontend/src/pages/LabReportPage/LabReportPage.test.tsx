@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import LabReportPage from './LabReportPage';
 import { API, server } from '../../test/mocks/server';
 import { renderPage } from '../../test/render';
+import { stubViewport } from '../../test/helpers/viewport';
 
 const endpoint = `${API}/public/api/v1/laboratories/lab-1`;
 function setupReport() {
@@ -361,5 +362,39 @@ describe('upload errors (CB-9)', () => {
         await userEvent.setup().click(within(alert).getByRole('button', { name: 'Обновить историю' }));
         expect(await screen.findByText('v2')).toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+});
+
+describe('report after the deadline (встреча 04.12: сдача с телефона)', () => {
+    const returned = {
+        reportId: 'r1', status: 3, points: null, allowResubmit: true,
+        versions: [{ versionId: 'v1', versionNumber: 1, originalFileName: 'v1.pdf', fileSizeBytes: 10, status: 3, points: null,
+            teacherComment: 'Добавьте вывод', createDateUtc: '2026-11-01T10:00:00Z', fileDownloadUrl: null, checkedByTeacherFullName: 'Анна В.' }],
+    };
+
+    it.each([false, true])('shows the comment, no upload form and a way to ask the teacher (phone: %s)', async phone => {
+        if (phone) stubViewport({ phone: true });
+        server.use(
+            http.get(endpoint, () => HttpResponse.json({ title: 'Основы сетей', deadlineAtUtc: '2000-01-01T00:00:00Z' })),
+            http.get(`${endpoint}/reports/my`, () => HttpResponse.json(returned)),
+        );
+        renderReport();
+        expect(await screen.findAllByText(/Добавьте вывод/)).not.toHaveLength(0);
+        expect(screen.getByText(/Срок сдачи истёк .*Новую версию отправить нельзя/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Загрузить исправленную версию|Отправить/ })).not.toBeInTheDocument();
+        expect(screen.queryByText('Исправьте отчёт и загрузите новую версию.')).not.toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Задать вопрос преподавателю' }));
+        expect(screen.getByLabelText('Current route')).toHaveTextContent('/questions/new');
+    });
+
+    it('lets the phone picker open from the file card itself, not only from the button', async () => {
+        stubViewport({ phone: true });
+        setupReport();
+        const { container } = renderReport();
+        const card = await screen.findByRole('button', { name: /Добавьте файл отчёта/ });
+        const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+        const click = vi.spyOn(input, 'click');
+        await userEvent.setup().click(card);
+        expect(click).toHaveBeenCalled();
     });
 });
