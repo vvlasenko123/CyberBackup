@@ -314,9 +314,13 @@ const LabReportContent = () => {
         }
     };
 
-    const latestRevisionVersion = report?.versions
+    // Комментарий к правкам показывается, пока он актуален: после принятия более новой версии он уже не про текущий отчёт
+    const newestRevision = report?.versions
         ?.filter(v => v.status === 3)
         .sort((a, b) => b.versionNumber - a.versionNumber)[0] ?? null;
+    const acceptedAfterRevision = Boolean(newestRevision && report?.versions
+        .some(v => v.status === 4 && v.versionNumber > newestRevision.versionNumber));
+    const latestRevisionVersion = acceptedAfterRevision ? null : newestRevision;
 
     // Срок сверяется по часам сервера: после него сервер не примет версию (laboratory_report.deadline_expired)
     const deadlinePassed = Boolean(deadlineAtUtc && new Date(deadlineAtUtc).getTime() < serverNow().getTime());

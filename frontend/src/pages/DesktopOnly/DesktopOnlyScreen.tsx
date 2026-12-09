@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import './DesktopOnlyScreen.css';
 
 const MonitorIcon: React.FC = () => (
@@ -20,9 +20,19 @@ const MonitorIcon: React.FC = () => (
     </svg>
 );
 
+const DESKTOP_ONLY_TEXT = {
+    title: 'Этот раздел открывается на компьютере',
+    subtitle: 'Здесь таблицы и формы, которые на телефоне неудобны. Откройте его с ноутбука или компьютера.',
+    available: 'С телефона доступны главная, вопросы, форум, календарь, ведомость и профиль.',
+    back: 'Назад',
+    home: 'Вернуться на главную',
+};
+
 const DesktopOnlyScreen: React.FC = () => {
     const navigate = useNavigate();
     const hasSession = !!localStorage.getItem('token');
+    // key 'default' — первая запись: экран открыт по прямой ссылке, и «Назад» увёл бы из приложения
+    const canGoBack = useLocation().key !== 'default';
 
     return (
         <div className="desktop-only">
@@ -38,14 +48,20 @@ const DesktopOnlyScreen: React.FC = () => {
 
                 <div className="desktop-only__body">
                     <p className="desktop-only__kicker">Образовательная платформа по кибербезопасности</p>
-                    <h1 className="desktop-only__title">NeoLab частично только на десктопе</h1>
-                    <p className="desktop-only__subtitle">
-                        Откройте платформу с ноутбука или компьютера - мобильная версия скоро появится.
-                    </p>
+                    <h1 className="desktop-only__title">{DESKTOP_ONLY_TEXT.title}</h1>
+                    <p className="desktop-only__subtitle">{DESKTOP_ONLY_TEXT.subtitle}</p>
                     {hasSession && (
-                        <button className="desktop-only__back" onClick={() => navigate('/dashboard')}>
-                            Вернуться на главную
-                        </button>
+                        <>
+                            <p className="desktop-only__subtitle">{DESKTOP_ONLY_TEXT.available}</p>
+                            {canGoBack && (
+                                <button type="button" className="desktop-only__back desktop-only__back--secondary" onClick={() => navigate(-1)}>
+                                    {DESKTOP_ONLY_TEXT.back}
+                                </button>
+                            )}
+                            <button type="button" className="desktop-only__back" onClick={() => navigate('/dashboard')}>
+                                {DESKTOP_ONLY_TEXT.home}
+                            </button>
+                        </>
                     )}
                 </div>
             </div>

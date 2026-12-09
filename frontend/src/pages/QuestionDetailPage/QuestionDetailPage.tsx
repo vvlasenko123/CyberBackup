@@ -3,7 +3,7 @@ import { FileTypeIcon } from '../../components/AttachmentCard/FileTypeIcon';
 import { formatFileSize } from '../../utils/files';
 import { QuestionDetailSkeleton, QuestionsBackButton } from '../QuestionsPage/QuestionsSkeleton';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { Icon } from '../../components/Icon';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
@@ -399,7 +399,15 @@ export default function QuestionDetailPage() {
 
                     {/* Input bar or closed notice */}
                     {isClosed ? (
-                        <p className="qst-closed-notice">Вопрос закрыт — переписка завершена</p>
+                        <div className="qst-closed-notice">
+                            <p>Вопрос закрыт — переписка завершена</p>
+                            {!isTeacher && (
+                                <Link className="qst-closed-notice__new"
+                                    to={question?.laboratoryId ? `/questions/new?labId=${encodeURIComponent(question.laboratoryId)}` : '/questions/new'}>
+                                    Задать новый вопрос
+                                </Link>
+                            )}
+                        </div>
                     ) : (
                         <form className={`qst-chat-bar${dragging ? ' qst-chat-bar--dragging' : ''}`} onSubmit={handleSend} {...dropHandlers}>
                             {dragging && <div className="qst-drop-overlay" aria-hidden="true">{DETAIL_TEXT.dropHere}</div>}

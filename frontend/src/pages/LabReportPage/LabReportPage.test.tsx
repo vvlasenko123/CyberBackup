@@ -128,6 +128,22 @@ describe('report history and resubmission', () => {
         expect(link).toHaveAttribute('target', '_blank');
         expect(link.closest('p')).toHaveTextContent('«Пример оформления: https://docs.example.org/report»');
     });
+    it('drops the old revision comment once a newer version is accepted (stand check 09.12)', async () => {
+        existingReport([
+            { ...version(1, 3), teacherComment: 'Добавьте выводы' },
+            { ...version(2, 4), teacherComment: 'Отлично' },
+        ], false);
+        renderReport();
+        await openUploadTab();
+        expect(await screen.findByText('v2')).toBeInTheDocument();
+        expect(screen.queryByText('«Добавьте выводы»')).not.toBeInTheDocument();
+    });
+    it('keeps the revision comment while the fixed version waits for review', async () => {
+        existingReport([{ ...version(1, 3), teacherComment: 'Добавьте выводы' }, version(2, 1)], false);
+        renderReport();
+        await openUploadTab();
+        expect(await screen.findByText('«Добавьте выводы»')).toBeInTheDocument();
+    });
     it('hides upload controls when resubmission is forbidden but retains history', async () => {
         existingReport([version(1, 4)], false);
         const { container } = renderReport();
@@ -393,6 +409,17 @@ describe('report after the deadline (встреча 04.12: сдача с тел�
         expect(screen.queryByText('Исправьте отчёт и загрузите новую версию.')).not.toBeInTheDocument();
         await userEvent.setup().click(screen.getByRole('button', { name: 'Задать вопрос преподавателю' }));
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/questions/new');
+    });
+
+    it('makes links in the phone version history clickable (stand check 09.12)', async () => {
+        stubViewport({ phone: true });
+        setupReport();
+        server.use(http.get(`${endpoint}/reports/my`, () => HttpResponse.json({
+            ...returned, versions: [{ ...returned.versions[0], teacherComment: 'См. https://example.org/guide' }],
+        })));
+        renderReport();
+        await userEvent.setup().click(await screen.findByRole('tab', { name: /История/ }));
+        expect(await screen.findByRole('link', { name: 'https://example.org/guide' })).toHaveAttribute('target', '_blank');
     });
 
     it('lets the phone picker open from the file card itself, not only from the button', async () => {

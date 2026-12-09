@@ -148,3 +148,11 @@
     font-weight: 600;
     cursor: pointer;
 }
+.desktop-only__back--secondary {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+}
+
+.desktop-only__back--secondary + .desktop-only__back {
+    margin-top: 10px;
+}

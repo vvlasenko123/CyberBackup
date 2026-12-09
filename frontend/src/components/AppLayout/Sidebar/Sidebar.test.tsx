@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { it, expect, vi, beforeEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -74,6 +75,23 @@ it('offers a way back to the dashboard from the desktop-only stub', async () => 
     renderPage(<DesktopOnlyScreen />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Вернуться на главную' }));
     expect(screen.getByLabelText('Current route')).toHaveTextContent('/dashboard');
+});
+
+it('goes back from the desktop-only stub when the user came from another screen, and explains what works on the phone', async () => {
+    setSession('student');
+    render(<MemoryRouter initialEntries={['/dashboard', '/users']} initialIndex={1}><Routes>
+        <Route path="/users" element={<DesktopOnlyScreen />} />
+        <Route path="/dashboard" element={<p>Главная открыта</p>} />
+    </Routes></MemoryRouter>);
+    expect(screen.getByText(/С телефона доступны главная, вопросы, форум/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Назад' }));
+    expect(screen.getByText('Главная открыта')).toBeInTheDocument();
+});
+
+it('offers no back button on a direct link to the desktop-only stub', () => {
+    setSession('student');
+    renderPage(<DesktopOnlyScreen />);
+    expect(screen.queryByRole('button', { name: 'Назад' })).not.toBeInTheDocument();
 });
 
 it('hides the back button without a session', () => {

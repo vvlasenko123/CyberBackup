@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { Icon } from '../../components/Icon';
 import CustomSelect from '../../components/CustomSelect/CustomSelect';
@@ -105,7 +105,7 @@ function StudentQuestionsList() {
             {!loading && items.length > 0 && (
                 <div className="qst-list">
                     {items.map(q => (
-                        <div key={q.id} className="qst-card" onClick={() => navigate(`/questions/${q.id}`)}>
+                        <Link key={q.id} className="qst-card" to={`/questions/${q.id}`}>
                             <div className="qst-card__header">
                                 <p className="qst-card__title">{q.description.slice(0, 80)}{q.description.length > 80 ? '…' : ''}</p>
                                 <span className="qst-card__date">{formatDate(q.createdAtUtc)}</span>
@@ -116,7 +116,7 @@ function StudentQuestionsList() {
                                     <span className="qst-lab-link">{q.laboratoryTitle}</span>
                                 )}
                             </div>
-                        </div>
+                        </Link>
                     ))}
                 </div>
             )}
@@ -133,7 +133,6 @@ const STATUS_OPTIONS = [
 ];
 
 function TeacherQuestionsList() {
-    const navigate = useNavigate();
     const [items, setItems] = useState<TeacherQuestionListItemDto[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<ApiErrorInfo | null>(null);
@@ -200,7 +199,7 @@ function TeacherQuestionsList() {
             {!loading && items.length > 0 && (
                 <div className="qst-list">
                     {items.map(q => (
-                        <div key={q.id} className="qst-card" onClick={() => navigate(`/questions/${q.id}`)}>
+                        <Link key={q.id} className="qst-card" to={`/questions/${q.id}`}>
                             <div className="qst-card__header">
                                 <p className="qst-card__title">{q.studentFullName}</p>
                                 <span className="qst-card__date">{formatDate(q.createdAtUtc)}</span>
@@ -215,7 +214,7 @@ function TeacherQuestionsList() {
                                 )}
                             </div>
                             <p className="qst-card__desc">{q.description}</p>
-                        </div>
+                        </Link>
                     ))}
                 </div>
             )}

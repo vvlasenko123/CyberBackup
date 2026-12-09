@@ -16,7 +16,7 @@ vi.mock('./features/notifications/useNotifications', () => ({
     }),
 }));
 
-const DESKTOP_ONLY = 'NeoLab частично только на десктопе';
+const DESKTOP_ONLY = 'Этот раздел открывается на компьютере';
 const lab = { id: 'lab-1', title: 'SQL Workshop', shortDescription: '', difficulty: 1, block: 'Веб', maxPoints: 150, earnedPoints: 0, status: 0, isCompleted: false, sortOrder: 1 };
 
 function openApp(path: string) {

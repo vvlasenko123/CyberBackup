@@ -225,7 +225,9 @@ describe('review queue helpers', () => {
         expect(versionLabel({ status: 4, currentVersionNumber: 2, points: 8, maxPoints: 10 }).text).toBe('v2 · Принят · 8 / 10');
         expect(versionLabel({ status: 3, currentVersionNumber: 1, points: null, maxPoints: 10 }).text).toBe('v1 · Нужны правки');
         const now = new Date('2026-12-04T12:00:00Z');
-        expect(waitingDuration('2026-12-04T11:30:00Z', now).label).toBe('1 час');
+        // Сданный полчаса назад не «ждёт 1 час» (проверка на стенде 09.12)
+        expect(waitingDuration('2026-12-04T11:30:00Z', now).label).toBe('меньше часа');
+        expect(waitingDuration('2026-12-04T10:30:00Z', now).label).toBe('1 час');
         expect(waitingDuration('2026-11-29T12:00:00Z', now)).toEqual({ label: '5 дней', days: 5 });
         expect(waitingDuration('not a date', now).label).toBe('—');
     });

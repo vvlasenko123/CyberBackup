@@ -1,6 +1,6 @@
 import { Skeleton, SkeletonRegion, TableSkeleton } from '../../components/Skeleton/Skeleton';
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { ConfirmDialog } from '../../components/Dialog/ConfirmDialog';
 import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
@@ -231,7 +231,7 @@ const GroupsPage = () => {
                                                 }}
                                             />
                                         ) : (
-                                            group.name
+                                            <Link className="groups-name-link" to={`/groups/${group.id}`} onClick={e => e.stopPropagation()}>{group.name}</Link>
                                         )}
                                     </td>
                                     <td className="groups-cell--count">{group.studentCount}</td>

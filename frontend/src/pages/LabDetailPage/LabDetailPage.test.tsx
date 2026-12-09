@@ -1,13 +1,21 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import LabDetailPage from './LabDetailPage';
 import { API, server } from '../../test/mocks/server';
 import { renderPage } from '../../test/render';
 import { setSession } from '../../test/helpers/session';
 import { labDetail } from '../../test/fixtures';
+
+// Ленивые диалоги CB-21 грузятся заранее: иначе под полным прогоном модуль компилируется внутри теста дольше его лимита
+beforeAll(async () => {
+    await Promise.all([
+        import('../../features/labLifecycle/CopyLabsDialog'),
+        import('../../features/labLifecycle/LabActionDialog'),
+    ]);
+}, 30_000);
 
 function RouteWithSearch() {
     const location = useLocation();
@@ -366,4 +374,25 @@ it.each(['student', 'teacher'])('makes addresses in the task description and goa
     expect(material).toHaveAttribute('target', '_blank');
     expect(material.getAttribute('rel')).toContain('noopener');
     expect(screen.getByRole('link', { name: 'https://goal.example.org/check' })).toHaveAttribute('href', 'https://goal.example.org/check');
+});
+
+it('leads the teacher from the work card to the reports of this work', async () => {
+    setSession('teacher');
+    server.use(http.get(`${API}/public/api/v1/teacher/laboratories/lab-1`, () => HttpResponse.json(labDetail)));
+    render(<MemoryRouter initialEntries={['/labs/lab-1']}><Routes>
+        <Route path="/labs/:labId" element={<LabDetailPage />} />
+        <Route path="*" element={<RouteWithSearch />} />
+    </Routes></MemoryRouter>);
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Отчёты по работе' }));
+    expect(screen.getByLabelText('Route with search')).toHaveTextContent('/teacher/reports?tab=all&lab=lab-1');
+});
+
+it('names the report step as a task until the report is handed in', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({ ...labDetail, hasFlag: false, reportStatus: 0 })));
+    renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+    const track = await screen.findByRole('list', { name: 'Ход работы' });
+    const current = within(track).getAllByRole('listitem').find(item => item.getAttribute('aria-current') === 'step');
+    expect(current).toHaveTextContent('Сдать отчёт');
+    expect(track).not.toHaveTextContent('Отчёт сдан');
 });

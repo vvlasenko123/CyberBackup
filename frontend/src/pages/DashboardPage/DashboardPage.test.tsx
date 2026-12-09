@@ -198,7 +198,7 @@ it('says everything is handed in when nothing waits', async () => {
     setSession();
     server.use(...studentSidebar(), http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [], totalCount: 0 })));
     renderPage(<DashboardPage />);
-    expect(await screen.findByRole('heading', { name: 'Всё сдано' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Срочных дел нет' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Открыть лабораторные' })).toHaveAttribute('href', '/labs');
     expect(screen.getByText('Сроков впереди нет')).toBeInTheDocument();
 });
@@ -236,7 +236,7 @@ it('explains a failed work list in the hero and loads it again', async () => {
     const hero = await screen.findByRole('region', { name: 'Дальше' });
     expect(within(hero).getByRole('alert')).toHaveTextContent('trace-labs');
     await userEvent.setup().click(within(hero).getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByRole('heading', { name: 'Всё сдано' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Срочных дел нет' })).toBeInTheDocument();
 });
 
 it('shows the teacher how many works wait, new questions and this week deadlines', async () => {
@@ -296,4 +296,19 @@ it('says how long ago the oldest work was submitted without rounding minutes up 
         http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [], totalCount: 0 })));
     renderPage(<DashboardPage />);
     expect(await screen.findByText(/Самая старая сдана 6 минут назад\./)).toBeInTheDocument();
+});
+
+it('makes a link in the teacher comment on the student hub clickable (stand check 09.12)', async () => {
+    setSession();
+    server.use(
+        ...studentSidebar().slice(3),
+        http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [], totalCount: 0 })),
+        http.get(`${API}/public/api/v1/laboratories`, () => HttpResponse.json({ items: [hubLab('bof', 'Buffer Overflow Basics', { status: 4 })], totalCount: 1 })),
+        http.get(`${API}/public/api/v1/questions/my`, () => HttpResponse.json({ items: [], totalCount: 0 })),
+        http.get(`${API}/public/api/v1/gradebook/my`, () => HttpResponse.json({ laboratories: [{ laboratoryId: 'bof', teacherComment: 'Образец: https://example.org/guide' }] })),
+    );
+    renderPage(<DashboardPage />);
+    const link = await screen.findByRole('link', { name: 'https://example.org/guide' });
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.closest('li')).toHaveTextContent('Нужны правки');
 });

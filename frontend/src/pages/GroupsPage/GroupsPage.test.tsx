@@ -82,3 +82,11 @@ it('shows a load error with retry and keeps loaded groups when the next page fai
     await user.click(screen.getByRole('button', { name: 'Показать ещё' }));
     expect(await screen.findByText('ГР-002')).toBeInTheDocument();
 });
+
+it('opens a group from its name link, so the row also works from the keyboard', async () => {
+    server.use(http.get(endpoint, () => HttpResponse.json({ items: [group(7)], totalCount: 1, page: 1, pageSize: 30 })));
+    renderPage(<GroupsPage />);
+    const link = await screen.findByRole('link', { name: 'ГР-007' });
+    await userEvent.setup().click(link);
+    expect(screen.getByLabelText('Current route')).toHaveTextContent(`/groups/${group(7).id}`);
+});

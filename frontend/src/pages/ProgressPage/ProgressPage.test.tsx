@@ -87,3 +87,11 @@ it('retries the leaderboard from its own card', async () => {
     await userEvent.setup().click(within(alert).getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('Вы')).toBeInTheDocument();
 });
+
+it('leads from a work in the progress list to its card', async () => {
+    server.use(http.get(`${API}/public/api/v1/laboratories/progress/my`, () => HttpResponse.json(progress)),
+        http.get(`${API}/public/api/v1/laboratories/progress/leaderboard`, () => HttpResponse.json(leaderboard)));
+    renderPage(<ProgressPage />);
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Сети' }));
+    expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/lab-1');
+});

@@ -2,6 +2,7 @@ import {
     LeaderboardSkeleton, ProgressLabsSkeleton, ProgressOverallSkeleton, Skeleton, StatsSkeleton,
 } from '../../components/Skeleton/Skeleton';
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { useApiResource } from '../../hooks/useApiResource';
 import './ProgressPage.css';
@@ -213,7 +214,7 @@ const ProgressPage: React.FC = () => {
                                     return (
                                         <div key={lab.laboratoryId} className="prog-lab-item">
                                             <div className="prog-lab-item__header">
-                                                <span className="prog-lab-item__name">{lab.title}</span>
+                                                <Link className="prog-lab-item__name prog-lab-item__link" to={`/labs/${lab.laboratoryId}`}>{lab.title}</Link>
                                                 <span className={`prog-lab-item__points${hasPoints ? ' prog-lab-item__points--earned' : ''}`}>
                                                     {lab.earnedPoints} / {lab.maxPoints}
                                                 </span>

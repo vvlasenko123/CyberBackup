@@ -1,12 +1,20 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import LabsPage from './LabsPage';
 import { API, server } from '../../test/mocks/server';
 import { renderPage } from '../../test/render';
 import { setSession } from '../../test/helpers/session';
 import type { TeacherLabListItem } from './useTeacherLabs';
+
+// Ленивые диалоги CB-21 грузятся заранее: иначе под полным прогоном модуль компилируется внутри теста дольше его лимита
+beforeAll(async () => {
+    await Promise.all([
+        import('../../features/labLifecycle/CopyLabsDialog'),
+        import('../../features/labLifecycle/LabActionDialog'),
+    ]);
+}, 30_000);
 
 // Окно копирования грузится лениво вместе с календарём выбора даты: под сбором покрытия это дольше секунды
 const LAZY_DIALOG = { timeout: 10_000 };

@@ -283,7 +283,7 @@ export default function LabReportMobile(props: Props) {
                                                 <span className={`lab-rm-badge lab-rm-badge--${status.tone}`}>{status.label}</span>
                                             </div>
                                             <p className="lab-rm-file-name lab-rm-file-name--muted">{version.originalFileName}</p>
-                                            <p className="lab-rm-version-note">{version.teacherComment || status.note}</p>
+                                            <LinkifiedText as="p" className="lab-rm-version-note" text={version.teacherComment || status.note} />
                                             <p className="lab-rm-muted">
                                                 <time dateTime={version.createDateUtc}>{dateFormat.format(new Date(version.createDateUtc))}</time>
                                                 {' · '}{formatFileSize(version.fileSizeBytes)}

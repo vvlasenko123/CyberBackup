@@ -95,3 +95,11 @@ it('keeps the teacher filters in place while lab titles and questions load', asy
     expect(screen.getAllByRole('combobox')).toHaveLength(2);
     expect(container.querySelector('.qst-control--skeleton')).not.toBeInTheDocument();
 });
+
+it('opens a question card as a real link, so it works from the keyboard', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/questions/my`, () => HttpResponse.json([{ ...question, id: 'q9', description: 'Не открывается стенд' }])));
+    renderPage(<QuestionsPage />);
+    const card = await screen.findByRole('link', { name: /Не открывается стенд/ });
+    expect(card).toHaveAttribute('href', '/questions/q9');
+});

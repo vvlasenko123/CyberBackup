@@ -10,7 +10,7 @@ export const LAB_MOBILE_TEXT = {
     reportPending: 'Отчёт на проверке',
     reportPendingHint: 'Результат появится после проверки преподавателем.',
     reportRevision: 'Нужны правки',
-    reportRevisionHint: 'Посмотрите комментарий преподавателя и загрузите новую версию.',
+    reportRevisionHint: 'Комментарий преподавателя — на странице отчёта: откройте её кнопкой внизу экрана.',
     reportAccepted: 'Отчёт принят',
     task: 'Задание',
     goal: 'Цель',

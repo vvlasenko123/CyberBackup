@@ -107,6 +107,8 @@ describe('LabDetailPage on a phone (CB-23)', () => {
         const { unmount } = open();
         expect(await screen.findByRole('button', { name: 'Загрузить исправленную версию' })).toBeEnabled();
         expect(screen.getByText('Нужны правки')).toBeInTheDocument();
+        // Комментария на карточке нет — текст говорит, где он, а не просит «посмотреть» его здесь
+        expect(screen.getByText(/Комментарий преподавателя — на странице отчёта/)).toBeInTheDocument();
         unmount();
 
         server.use(http.get(DETAIL, () => HttpResponse.json(lab({ deadlineAtUtc: '2020-03-01T20:59:00Z' }))));

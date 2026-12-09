@@ -1,6 +1,7 @@
 import LabDetailSkeleton from './LabDetailSkeleton';
 import { lazy, Suspense, useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import { reviewPathOf } from '../../features/review/reviewApi';
 import axiosInstance from '../../utils/axiosInstance';
 import { lockFromSeconds } from './flagAttempts';
 import type { FlagAttempts, FlagLock } from './flagAttempts';
@@ -101,6 +102,7 @@ const TEACHER_TEXT = {
     archive: 'В архив',
     restore: 'Вернуть из архива',
     edit: 'Редактировать',
+    reports: 'Отчёты по работе',
     copiedFrom: 'Скопировано из',
     archivedTitle: 'Работа в архиве',
     archivedBody: (date: string) => `С ${date} её не видят студенты и её нельзя назначить. Отчёты, оценки и ведомость сохранены. Чтобы изменить работу, верните её из архива.`,
@@ -406,6 +408,9 @@ const TeacherView = ({ lab, onBack, onEdit, onOpen, onArchiveChange }: TeacherVi
                         >
                             <Icon name="edit" size={15} /> {TEACHER_TEXT.edit}
                         </button>
+                        <Link className="lab-detail-btn-outline lab-detail-btn-link" to={reviewPathOf({ tab: 'all', sort: 'oldest', group: '', lab: lab.id, q: '' })}>
+                            {TEACHER_TEXT.reports}
+                        </Link>
                         <button type="button" className="lab-detail-btn-outline" onClick={() => setDialog('copy')}>
                             {TEACHER_TEXT.copy}
                         </button>

@@ -25,7 +25,7 @@ const TEXT = {
     reportHint: 'История версий и комментарий преподавателя',
     deadlinePassed: (date: string) => `Срок сдачи истёк ${date}. Напишите преподавателю.`,
     trackLabel: 'Ход работы',
-    steps: { flag: 'Флаг', submitted: 'Отчёт сдан', review: 'На проверке', revision: 'Нужны правки', accepted: 'Принят' },
+    steps: { flag: 'Флаг', submit: 'Сдать отчёт', submitted: 'Отчёт сдан', review: 'На проверке', revision: 'Нужны правки', accepted: 'Принят' },
     legend: 'Легенда',
     task: 'Задание',
     goal: 'Цель',
@@ -61,7 +61,8 @@ function trackOf(lab: Pick<MobileLab, 'hasFlag' | 'flagAlreadySubmitted' | 'repo
     const status = lab.reportStatus;
     const steps: { key: string; label: string; state: StepState }[] = [];
     if (lab.hasFlag) steps.push({ key: 'flag', label: TEXT.steps.flag, state: lab.flagAlreadySubmitted ? 'done' : 'current' });
-    steps.push({ key: 'submitted', label: TEXT.steps.submitted, state: status >= 1 ? 'done' : lab.hasFlag && !lab.flagAlreadySubmitted ? 'todo' : 'current' });
+    // До сдачи шаг — задача «Сдать отчёт», а не свершившееся «Отчёт сдан» (проверка на стенде 09.12)
+    steps.push({ key: 'submitted', label: status >= 1 ? TEXT.steps.submitted : TEXT.steps.submit, state: status >= 1 ? 'done' : lab.hasFlag && !lab.flagAlreadySubmitted ? 'todo' : 'current' });
     steps.push(status === 3
         ? { key: 'review', label: TEXT.steps.revision, state: 'warning' }
         : { key: 'review', label: TEXT.steps.review, state: status === 4 ? 'done' : status === 1 || status === 2 ? 'current' : 'todo' });
