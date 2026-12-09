@@ -12,6 +12,7 @@ import '../../components/MobileUi/MobileUi.css';
 import LabManualCard from '../../features/labManual/LabManualCard';
 import { studentManualUrl, type LabManual } from '../../features/labManual/labManual';
 import { serverNow } from '../../utils/serverClock';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
 
 export type MobileHint = { id: string; orderNumber: number; title: string | null; penaltyPoints: number; isOpened: boolean; text: string | null };
 
@@ -155,8 +156,8 @@ export default function StudentLabMobile({ lab, hints, flagLock, openingHintId, 
             {(lab.description || lab.goal) && (
                 <section className="lab-m-section" aria-labelledby="lab-m-task">
                     <h2 className="lab-m-h2" id="lab-m-task">{LAB_MOBILE_TEXT.task}</h2>
-                    {lab.description && <p className="lab-m-text">{lab.description}</p>}
-                    {lab.goal && <p className="lab-m-text"><strong>{LAB_MOBILE_TEXT.goal}:</strong> {lab.goal}</p>}
+                    {lab.description && <LinkifiedText as="p" className="lab-m-text" text={lab.description} />}
+                    {lab.goal && <p className="lab-m-text"><strong>{LAB_MOBILE_TEXT.goal}:</strong> <LinkifiedText as="span" text={lab.goal} /></p>}
                 </section>
             )}
 

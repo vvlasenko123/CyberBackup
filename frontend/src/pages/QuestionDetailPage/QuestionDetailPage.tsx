@@ -10,6 +10,7 @@ import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { parseApiError, UPLOAD_TIMEOUT_MS, type ApiErrorInfo } from '../../utils/apiError';
 import { QuestionLabCard, type QuestionLaboratory } from '../../features/questions/QuestionLabCard';
 import '../QuestionsPage/QuestionsPage.css';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
 
 const DETAIL_TEXT = {
     loadFailed: 'Не удалось загрузить вопрос',
@@ -97,7 +98,7 @@ function Message({ msg, isTeacherRole, baseUrl }: { msg: QuestionReplyDto; isTea
         <div className={`qst-msg ${isMine ? 'qst-msg--mine' : 'qst-msg--theirs'}`}>
             <span className="qst-msg__name">{msg.senderFullName}</span>
             <div className="qst-msg__bubble">
-                {msg.content}
+                <LinkifiedText as="span" text={msg.content} />
                 {msg.attachments?.map(file => <AttachmentCard key={file.id} file={file} url={`${baseUrl}/attachments/${file.id}`} />)}
             </div>
             <span className="qst-msg__time">{formatTime(msg.createdAtUtc)}</span>

@@ -18,6 +18,7 @@ import { MobileBackBar } from '../../components/MobileUi/MobileUi';
 import '../../components/MobileUi/MobileUi.css';
 import LabManualCard from '../../features/labManual/LabManualCard';
 import { teacherManualUrl, type LabManual } from '../../features/labManual/labManual';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
 
 type LabDifficulty = 1 | 2 | 3;
 
@@ -310,14 +311,14 @@ const TeacherView = ({ lab, onBack, onEdit, onOpen, onArchiveChange }: TeacherVi
                 {lab.description && (
                     <div className="lab-detail-card">
                         <h3 className="lab-detail-card-title">Описание</h3>
-                        <p className="lab-detail-task-description">{lab.description}</p>
+                        <LinkifiedText as="p" className="lab-detail-task-description" text={lab.description} />
                     </div>
                 )}
 
                 {(lab.goal || lab.environmentUrl || lab.credentials) && (
                     <div className="lab-detail-card">
                         <h3 className="lab-detail-card-title">Задание</h3>
-                        {lab.goal && <p className="lab-detail-task-description">{lab.goal}</p>}
+                        {lab.goal && <LinkifiedText as="p" className="lab-detail-task-description" text={lab.goal} />}
                         {lab.environmentUrl && (
                             <div className="lab-detail-task-row">
                                 <span className="lab-detail-task-label">{LAB_MOBILE_TEXT.standUrl}:</span>

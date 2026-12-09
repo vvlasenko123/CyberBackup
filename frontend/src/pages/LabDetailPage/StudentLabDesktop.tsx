@@ -11,6 +11,7 @@ import '../../components/HeroPanel/HeroPanel.css';
 import LabManualCard from '../../features/labManual/LabManualCard';
 import { studentManualUrl } from '../../features/labManual/labManual';
 import { serverNow } from '../../utils/serverClock';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
 
 /** Карточка работы студента на компьютере (редизайн, макет m05): шапка со сроком и лентой статусов, одна главная кнопка. */
 const TEXT = {
@@ -153,8 +154,8 @@ export default function StudentLabDesktop({ lab, hints, flagLock, openingHintId,
                     {(lab.description || lab.goal) && (
                         <section className="lab-d-card" aria-labelledby="lab-d-task">
                             <h3 className="lab-d-card__title" id="lab-d-task">{TEXT.task}</h3>
-                            {lab.description && <p className="lab-d-card__text lab-detail-task-description">{lab.description}</p>}
-                            {lab.goal && <p className="lab-d-card__text"><strong>{TEXT.goal}:</strong> {lab.goal}</p>}
+                            {lab.description && <LinkifiedText as="p" className="lab-d-card__text lab-detail-task-description" text={lab.description} />}
+                            {lab.goal && <p className="lab-d-card__text"><strong>{TEXT.goal}:</strong> <LinkifiedText as="span" text={lab.goal} /></p>}
                             <p className="lab-d-card__note">{TEXT.selectable}</p>
                         </section>
                     )}

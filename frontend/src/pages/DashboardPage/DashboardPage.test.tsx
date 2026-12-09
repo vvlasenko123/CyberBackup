@@ -130,6 +130,24 @@ it('loads the next page and recovers from a failed feed request', async () => {
     expect(pages).toEqual(['1', '1', '2']);
 });
 
+it('shows a showcase announcement to the student with a working link and keeps markup as text', async () => {
+    setSession();
+    const showcase = {
+        ...post, id: 'p-show', title: 'Стенд «Защита веб-приложений»',
+        content: 'Учебный стенд кафедры.\nОткрыть: https://lab.example.urfu.ru/web-sec. Доступ из сети УрФУ или через VPN.\n<b>не разметка</b> javascript:alert(1)',
+    };
+    server.use(...studentSidebar(), http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [showcase], totalCount: 1 })));
+    renderPage(<DashboardPage />);
+    const card = (await screen.findByText('Стенд «Защита веб-приложений»')).closest('article')!;
+    const link = within(card).getByRole('link', { name: 'https://lab.example.urfu.ru/web-sec' });
+    expect(link).toHaveAttribute('href', 'https://lab.example.urfu.ru/web-sec');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    expect(within(card).getAllByRole('link')).toHaveLength(1);
+    expect(card.querySelector('b')).toBeNull();
+    expect(card).toHaveTextContent('<b>не разметка</b>');
+    expect(card).toHaveTextContent('Доступ из сети УрФУ или через VPN.');
+});
 it('shows an empty feed state', async () => {
     setSession();
     server.use(...studentSidebar(), http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [], totalCount: 0 })));

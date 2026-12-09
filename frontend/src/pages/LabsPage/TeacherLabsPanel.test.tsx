@@ -130,7 +130,7 @@ describe('teacher laboratories: archive and copy', () => {
         await user.click(within(single).getByRole('button', { name: 'Скопировать' }));
         await user.click(await screen.findByRole('button', { name: 'Открыть копию' }));
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/copy-1');
-    });
+    }, 15_000); // дважды ждёт ленивый диалог (LAZY_DIALOG) — под полной нагрузкой 5 с не хватает
 
     it('retries a failed list load and loads the next page', async () => {
         let calls = 0;

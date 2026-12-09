@@ -355,3 +355,15 @@ describe('no dead ends on the way to the own report (встреча 04.12)', () 
         expect(await screen.findByText('Изучите сеть')).toBeInTheDocument();
     });
 });
+
+it.each(['student', 'teacher'])('makes addresses in the task description and goal clickable for %s (ANNA-3)', async role => {
+    setSession(role);
+    server.use(http.get(`${API}/public/api/v1/${role === 'teacher' ? 'teacher/' : ''}laboratories/lab-1`, () => HttpResponse.json({
+        ...labDetail, description: 'Материалы: https://docs.example.org/net.', goal: 'Сверьтесь с https://goal.example.org/check',
+    })));
+    renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+    const material = await screen.findByRole('link', { name: 'https://docs.example.org/net' });
+    expect(material).toHaveAttribute('target', '_blank');
+    expect(material.getAttribute('rel')).toContain('noopener');
+    expect(screen.getByRole('link', { name: 'https://goal.example.org/check' })).toHaveAttribute('href', 'https://goal.example.org/check');
+});

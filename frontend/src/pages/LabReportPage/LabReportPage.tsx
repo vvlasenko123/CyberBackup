@@ -12,6 +12,7 @@ import './LabReportPage.css';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import { serverNow } from '../../utils/serverClock';
 import LabReportMobile, { type MobileReportView, type SentReport } from './LabReportMobile';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
 
 const LAB_REPORT_TEXT = {
     uploadFailed: 'Не удалось загрузить отчёт. Попробуйте ещё раз.',
@@ -383,7 +384,7 @@ const LabReportContent = () => {
                                 <h3 className="lab-report-comment-title" id="lab-report-comment">{REPORT_VIEW_TEXT.comment}</h3>
                                 <span>{REPORT_VIEW_TEXT.version(latestRevisionVersion.versionNumber)}{latestRevisionVersion.checkedByTeacherFullName ? ` · ${latestRevisionVersion.checkedByTeacherFullName}` : ''}</span>
                             </div>
-                            <p className="lab-report-revision-comment-text">{latestRevisionVersion.teacherComment ? `«${latestRevisionVersion.teacherComment}»` : '—'}</p>
+                            <LinkifiedText as="p" className="lab-report-revision-comment-text" text={latestRevisionVersion.teacherComment ? `«${latestRevisionVersion.teacherComment}»` : '—'} />
                         </section>
                     )}
 

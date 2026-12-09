@@ -1301,3 +1301,7 @@
 .qst-msg__bubble--skeleton {
     background: rgba(255, 255, 255, 0.04);
 }
+
+.qst-msg--mine .linkified-text a {
+    color: #ffffff;
+}

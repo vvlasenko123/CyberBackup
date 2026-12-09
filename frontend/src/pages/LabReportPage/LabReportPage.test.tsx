@@ -120,6 +120,14 @@ describe('report history and resubmission', () => {
         expect(screen.queryByText('Старый комментарий')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).toBeDisabled();
     });
+    it('makes a link in the teacher comment clickable (ANNA-3)', async () => {
+        existingReport([{ ...version(1, 3), teacherComment: 'Пример оформления: https://docs.example.org/report' }]);
+        renderReport();
+        await openUploadTab();
+        const link = await screen.findByRole('link', { name: 'https://docs.example.org/report' });
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link.closest('p')).toHaveTextContent('«Пример оформления: https://docs.example.org/report»');
+    });
     it('hides upload controls when resubmission is forbidden but retains history', async () => {
         existingReport([version(1, 4)], false);
         const { container } = renderReport();

@@ -9,6 +9,7 @@ import { DEMO_FALLBACK, DEMO_POSTS } from '../../utils/demoData';
 import { StudentAside, StudentNextSteps } from './StudentHub';
 import { TeacherHero, TeacherQuestions, TeacherWeek } from './TeacherHub';
 import { useStudentHubLabs, useTeacherHubData } from './hubData';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
 import './DashboardPage.css';
 
 
@@ -322,7 +323,7 @@ const NewsFeed: React.FC<NewsFeedProps> = ({ isTeacher }) => {
                                             )}
                                         </div>
                                     </div>
-                                    <p className="dash-post__content">{post.content}</p>
+                                    <LinkifiedText as="p" text={post.content} className="dash-post__content" />
                                     <div className="dash-post__meta">
                                         {post.authorFullName} · {formatDate(post.createdAtUtc)}
                                     </div>

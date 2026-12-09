@@ -7,6 +7,7 @@ import { Skeleton } from '../../components/Skeleton/Skeleton';
 import { Icon } from '../../components/Icon';
 import { fileExtension, formatFileSize } from '../../utils/files';
 import '../../components/MobileUi/MobileUi.css';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
 
 type ReportStatus = 0 | 1 | 2 | 3 | 4;
 
@@ -212,7 +213,7 @@ export default function LabReportMobile(props: Props) {
                         <div className="lab-rm-revision">
                             <p className="lab-rm-revision__title">{TEXT.revisionTitle(revision.versionNumber)}</p>
                             <p className="lab-rm-revision__label">{TEXT.teacherComment}</p>
-                            <p className="lab-rm-revision__comment">{revision.teacherComment || '—'}</p>
+                            <LinkifiedText as="p" className="lab-rm-revision__comment" text={revision.teacherComment || '—'} />
                             {!closedNote && <p className="lab-rm-revision__hint">{TEXT.revisionHint}</p>}
                         </div>
                     )}
