@@ -76,7 +76,7 @@ public sealed class AuthCookieOptionsTests
         Assert.IsType<LoginResponse>(Assert.IsType<OkObjectResult>(context.Result).Value);
 
         var logoutHttp = new DefaultHttpContext();
-        var controller = new AuthController(null!, null!, null!, new NoSessions(), cookies, options)
+        var controller = new AuthController(null!, null!, new NoSessions(), cookies, options)
         {
             ControllerContext = new ControllerContext { HttpContext = logoutHttp }
         };

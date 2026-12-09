@@ -7,13 +7,11 @@ using System.Text.Json;
 using Api;
 using Api.Controllers;
 using Api.Extensions;
-using Api.Mappings;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.Groups.Contracts;
 using Application.Abstractions.Services.User.Contracts;
 using Application.Abstractions.UseCases.User;
 using Application.Abstractions.UseCases.User.Contracts;
-using AutoMapper;
 using Domain.User;
 using Domain.User.Enums;
 using Domain.User.ValueObjects;
@@ -70,8 +68,6 @@ public sealed class UserReadAccessTests : IDisposable
                 services.AddSingleton<IOptions<JwtOptions>>(Options.Create(JwtSettings));
                 services.AddCyberJwtAuthentication();
                 services.AddScoped<IJwtService, JwtService>();
-                services.AddSingleton<IMapper>(
-                    new MapperConfiguration(c => c.AddProfile<UserMapper>()).CreateMapper());
                 services.AddSingleton(_users.Object);
                 services.AddScoped<IGetUserUseCaseManager, GetUserUseCaseManager>();
                 services.AddSingleton(Mock.Of<ICreateUserUseCaseManager>());

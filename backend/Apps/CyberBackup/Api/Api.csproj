@@ -22,7 +22,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\Libs\Infrastructure\Infrastructure.AutoMapper\Infrastructure.AutoMapper.csproj" />
     <ProjectReference Include="..\..\..\Libs\Infrastructure\Infrastructure.Core\Infrastructure.Core.csproj" />
     <ProjectReference Include="..\..\..\Libs\Infrastructure\Infrastructure.Database\Infrastructure.Database.csproj" />
     <ProjectReference Include="..\..\..\Libs\Infrastructure\Infrastructure.Hosting\Infrastructure.Hosting.csproj" />

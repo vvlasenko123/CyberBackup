@@ -5,7 +5,7 @@ using Api.Extensions;
 using Application.Abstractions.Services.Auth;
 using Application.Abstractions.UseCases.Auth.Contracts;
 using Application.DTO.Auth;
-using AutoMapper;
+using Api.Mappings;
 using Infrastructure.Core.Controllers.Public;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -24,7 +24,6 @@ public sealed class AuthController : PublicController
 {
     private readonly IRefreshSessionUseCaseManager _sessions;
     private readonly ICookieManager _cookies;
-    private readonly IMapper _mapper;
     private readonly IRegisterUseCaseManager _registerUseCaseManager;
     private readonly ILoginUseCaseManager _loginUseCaseManager;
     private readonly AuthCookieOptions _cookieOptions;
@@ -33,7 +32,6 @@ public sealed class AuthController : PublicController
     /// Контроллер с атрибутами auth-cookie из конфигурации (<see cref="AuthCookieOptions"/>)
     /// </summary>
     public AuthController(
-        IMapper mapper,
         IRegisterUseCaseManager registerUseCaseManager,
         ILoginUseCaseManager loginUseCaseManager,
         IRefreshSessionUseCaseManager sessions,
@@ -43,7 +41,6 @@ public sealed class AuthController : PublicController
         _cookieOptions = cookieOptions.Value;
         _sessions = sessions;
         _cookies = cookies;
-        _mapper = mapper;
         _registerUseCaseManager = registerUseCaseManager;
         _loginUseCaseManager = loginUseCaseManager;
     }
@@ -84,7 +81,7 @@ public sealed class AuthController : PublicController
         RegisterRequest request,
         CancellationToken cancellationToken)
     {
-        var dto = _mapper.Map<RegisterRequestDto>(request);
+        var dto = request.ToDto();
         await _registerUseCaseManager.Execute(dto, cancellationToken);
 
         return Accepted(new { message = RegisterAcceptedMessage });
@@ -102,7 +99,7 @@ public sealed class AuthController : PublicController
         LoginRequest request,
         CancellationToken cancellationToken)
     {
-        var dto = _mapper.Map<LoginRequestDto>(request);
+        var dto = request.ToDto();
         LoginResultDto result;
         try
         {

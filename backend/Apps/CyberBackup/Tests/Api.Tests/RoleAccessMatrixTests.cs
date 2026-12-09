@@ -7,7 +7,6 @@ using System.Text.Json;
 using Api;
 using Api.Controllers;
 using Api.Extensions;
-using Api.Mappings;
 using Api.Tests.Support;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.Calendar;
@@ -19,7 +18,6 @@ using Application.Abstractions.UseCases.Calendar;
 using Application.Abstractions.UseCases.Calendar.Contracts;
 using Application.DTO.Laboratories;
 using Domain.User.Enums;
-using AutoMapper;
 using Domain.Calendar;
 using Domain.Repositories;
 using Infrastructure.Auth.Options;
@@ -77,7 +75,6 @@ public sealed class RoleAccessMatrixTests : IDisposable
                 services.AddSingleton<IOptions<JwtOptions>>(Options.Create(JwtSettings));
                 services.AddCyberJwtAuthentication();
                 services.AddScoped<IJwtService, JwtService>();
-                services.AddSingleton<IMapper>(new MapperConfiguration(c => c.AddProfile<CalendarEventMapper>()).CreateMapper());
 
                 // Настоящие сервисы Application поверх Moq-хранилищ
                 services.AddScoped<ILaboratoryService>(sp => _laboratories.Create(sp.GetRequiredService<IJwtService>()));

@@ -7,7 +7,6 @@ using System.Text.Json;
 using Api;
 using Api.Controllers;
 using Api.Extensions;
-using Api.Mappings;
 using Application.Abstractions.Services.Auth;
 using Application.Abstractions.Services.Auth.Contracts;
 using Application.Abstractions.Services.Groups.Contracts;
@@ -15,7 +14,6 @@ using Application.Abstractions.Services.User;
 using Application.Abstractions.Services.User.Contracts;
 using Application.Abstractions.UseCases.User;
 using Application.Abstractions.UseCases.User.Contracts;
-using AutoMapper;
 using Domain.Repositories;
 using Domain.User;
 using Domain.User.Enums;
@@ -97,8 +95,6 @@ public sealed class BulkImportPasswordTests : IDisposable
                 services.AddSingleton<IOptions<JwtOptions>>(Options.Create(JwtSettings));
                 services.AddCyberJwtAuthentication();
                 services.AddScoped<IJwtService, JwtService>();
-                services.AddSingleton<IMapper>(
-                    new MapperConfiguration(c => c.AddProfile<UserMapper>()).CreateMapper());
                 services.AddSingleton(_users.Object);
                 services.AddSingleton(_hasher.Object);
                 services.AddScoped<ICreateUserService, CreateUserService>();
