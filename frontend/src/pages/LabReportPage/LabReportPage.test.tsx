@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import LabReportPage from './LabReportPage';
 import { API, server } from '../../test/mocks/server';
 import { renderPage } from '../../test/render';
+import { stubViewport } from '../../test/helpers/viewport';
 
 const endpoint = `${API}/public/api/v1/laboratories/lab-1`;
 function setupReport() {
@@ -118,6 +119,30 @@ describe('report history and resubmission', () => {
         expect(screen.getByText(/^версия 2/)).toBeInTheDocument();
         expect(screen.queryByText('Старый комментарий')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: /^(Сдать отчёт|Загрузить исправленную версию)$/ })).toBeDisabled();
+    });
+    it('makes a link in the teacher comment clickable (ANNA-3)', async () => {
+        existingReport([{ ...version(1, 3), teacherComment: 'Пример оформления: https://docs.example.org/report' }]);
+        renderReport();
+        await openUploadTab();
+        const link = await screen.findByRole('link', { name: 'https://docs.example.org/report' });
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link.closest('p')).toHaveTextContent('«Пример оформления: https://docs.example.org/report»');
+    });
+    it('drops the old revision comment once a newer version is accepted (stand check 09.12)', async () => {
+        existingReport([
+            { ...version(1, 3), teacherComment: 'Добавьте выводы' },
+            { ...version(2, 4), teacherComment: 'Отлично' },
+        ], false);
+        renderReport();
+        await openUploadTab();
+        expect(await screen.findByText('v2')).toBeInTheDocument();
+        expect(screen.queryByText('«Добавьте выводы»')).not.toBeInTheDocument();
+    });
+    it('keeps the revision comment while the fixed version waits for review', async () => {
+        existingReport([{ ...version(1, 3), teacherComment: 'Добавьте выводы' }, version(2, 1)], false);
+        renderReport();
+        await openUploadTab();
+        expect(await screen.findByText('«Добавьте выводы»')).toBeInTheDocument();
     });
     it('hides upload controls when resubmission is forbidden but retains history', async () => {
         existingReport([version(1, 4)], false);
@@ -361,5 +386,50 @@ describe('upload errors (CB-9)', () => {
         await userEvent.setup().click(within(alert).getByRole('button', { name: 'Обновить историю' }));
         expect(await screen.findByText('v2')).toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+});
+
+describe('report after the deadline (встреча 04.12: сдача с телефона)', () => {
+    const returned = {
+        reportId: 'r1', status: 3, points: null, allowResubmit: true,
+        versions: [{ versionId: 'v1', versionNumber: 1, originalFileName: 'v1.pdf', fileSizeBytes: 10, status: 3, points: null,
+            teacherComment: 'Добавьте вывод', createDateUtc: '2026-11-01T10:00:00Z', fileDownloadUrl: null, checkedByTeacherFullName: 'Анна В.' }],
+    };
+
+    it.each([false, true])('shows the comment, no upload form and a way to ask the teacher (phone: %s)', async phone => {
+        if (phone) stubViewport({ phone: true });
+        server.use(
+            http.get(endpoint, () => HttpResponse.json({ title: 'Основы сетей', deadlineAtUtc: '2000-01-01T00:00:00Z' })),
+            http.get(`${endpoint}/reports/my`, () => HttpResponse.json(returned)),
+        );
+        renderReport();
+        expect(await screen.findAllByText(/Добавьте вывод/)).not.toHaveLength(0);
+        expect(screen.getByText(/Срок сдачи истёк .*Новую версию отправить нельзя/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Загрузить исправленную версию|Отправить/ })).not.toBeInTheDocument();
+        expect(screen.queryByText('Исправьте отчёт и загрузите новую версию.')).not.toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Задать вопрос преподавателю' }));
+        expect(screen.getByLabelText('Current route')).toHaveTextContent('/questions/new');
+    });
+
+    it('makes links in the phone version history clickable (stand check 09.12)', async () => {
+        stubViewport({ phone: true });
+        setupReport();
+        server.use(http.get(`${endpoint}/reports/my`, () => HttpResponse.json({
+            ...returned, versions: [{ ...returned.versions[0], teacherComment: 'См. https://example.org/guide' }],
+        })));
+        renderReport();
+        await userEvent.setup().click(await screen.findByRole('tab', { name: /История/ }));
+        expect(await screen.findByRole('link', { name: 'https://example.org/guide' })).toHaveAttribute('target', '_blank');
+    });
+
+    it('lets the phone picker open from the file card itself, not only from the button', async () => {
+        stubViewport({ phone: true });
+        setupReport();
+        const { container } = renderReport();
+        const card = await screen.findByRole('button', { name: /Добавьте файл отчёта/ });
+        const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+        const click = vi.spyOn(input, 'click');
+        await userEvent.setup().click(card);
+        expect(click).toHaveBeenCalled();
     });
 });

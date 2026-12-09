@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
@@ -7,10 +7,12 @@ import { DEFAULT_FLAG_TEMPLATE, FLAG_MODE, type FlagMode } from '../../component
 import LabWizard from '../../features/labWizard/LabWizard';
 import { LabWizardSkeleton } from '../../features/labWizard/LabWizardSkeleton';
 import { toLocalInput, toPayload, type Difficulty, type WizardState } from '../../features/labWizard/labWizardModel';
+import { applyManualChange, type LabManual, type ManualChange } from '../../features/labManual/labManual';
 
 const EDIT_TEXT = {
     loadError: 'Не удалось загрузить лабораторную работу. Проверьте соединение и попробуйте снова.',
     saveError: 'Не удалось сохранить изменения. Введённое сохранено — попробуйте ещё раз.',
+    manualFailed: 'Текст работы сохранён, но методичку изменить не удалось. Попробуйте сохранить ещё раз.',
 } as const;
 
 type TeacherLabDetail = {
@@ -36,9 +38,10 @@ type TeacherLabDetail = {
     sortOrder: number;
     deadlineAtUtc: string | null;
     hints?: { id: string | null; orderNumber: number; title: string | null; text: string; penaltyPoints: number }[];
+    manual?: LabManual | null;
 };
 
-type Loaded = { state: WizardState; hasExpectedFlag: boolean; personalWithSecret: boolean; blocks: string[] };
+type Loaded = { state: WizardState; hasExpectedFlag: boolean; personalWithSecret: boolean; blocks: string[]; manual: LabManual | null };
 
 function toState(lab: TeacherLabDetail): WizardState {
     return {
@@ -64,12 +67,15 @@ function toState(lab: TeacherLabDetail): WizardState {
 const LabEditPage = () => {
     const { labId = '' } = useParams<{ labId: string }>();
     const navigate = useNavigate();
+    const location = useLocation();
+    // Работа создана, а методичка не загрузилась: мастер создания привёл сюда, чтобы приложить файл снова
+    const createdWithoutManual = (location.state as { manualError?: string } | null)?.manualError ?? null;
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<ApiErrorInfo | null>(null);
     const [attempt, setAttempt] = useState(0);
     const [saving, setSaving] = useState(false);
-    const [saveError, setSaveError] = useState<ApiErrorInfo | null>(null);
+    const [saveError, setSaveError] = useState<ApiErrorInfo | string | null>(createdWithoutManual);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -84,6 +90,7 @@ const LabEditPage = () => {
                 hasExpectedFlag: lab.hasExpectedFlag,
                 personalWithSecret: lab.flagMode === FLAG_MODE.personal && Boolean(lab.hasFlagSecret),
                 blocks: blocksRes.data,
+                manual: lab.manual ?? null,
             });
             setLoadError(null);
         }).catch(err => {
@@ -93,12 +100,19 @@ const LabEditPage = () => {
         return () => controller.abort();
     }, [labId, attempt]);
 
-    const save = async (state: WizardState) => {
+    const save = async (state: WizardState, manual: ManualChange) => {
         if (saving) return false;
         setSaving(true);
         setSaveError(null);
         try {
             await axiosInstance.put(`/public/api/v1/teacher/laboratories/${labId}`, toPayload(state));
+            try {
+                await applyManualChange(labId, manual);
+            } catch (err) {
+                const info = parseApiError(err, { fallback: EDIT_TEXT.manualFailed });
+                setSaveError({ ...info, message: info.message === EDIT_TEXT.manualFailed ? info.message : `${EDIT_TEXT.manualFailed} ${info.message}` });
+                return false;
+            }
             navigate(`/labs/${labId}`);
             return true;
         } catch (err) {
@@ -115,7 +129,7 @@ const LabEditPage = () => {
     </div>;
 
     return <LabWizard mode="edit" labId={labId} initial={loaded.state} hasExpectedFlag={loaded.hasExpectedFlag}
-        savedPersonalLabId={loaded.personalWithSecret ? labId : null} blocks={loaded.blocks}
+        savedPersonalLabId={loaded.personalWithSecret ? labId : null} blocks={loaded.blocks} initialManual={loaded.manual}
         saving={saving} saveError={saveError} onSave={save} onCancel={() => navigate(`/labs/${labId}`)} />;
 };
 

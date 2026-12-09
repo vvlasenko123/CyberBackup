@@ -3,13 +3,14 @@ import { FileTypeIcon } from '../../components/AttachmentCard/FileTypeIcon';
 import { formatFileSize } from '../../utils/files';
 import { QuestionDetailSkeleton, QuestionsBackButton } from '../QuestionsPage/QuestionsSkeleton';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import axiosInstance from '../../utils/axiosInstance';
 import { Icon } from '../../components/Icon';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
 import { parseApiError, UPLOAD_TIMEOUT_MS, type ApiErrorInfo } from '../../utils/apiError';
 import { QuestionLabCard, type QuestionLaboratory } from '../../features/questions/QuestionLabCard';
 import '../QuestionsPage/QuestionsPage.css';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
 
 const DETAIL_TEXT = {
     loadFailed: 'Не удалось загрузить вопрос',
@@ -97,7 +98,7 @@ function Message({ msg, isTeacherRole, baseUrl }: { msg: QuestionReplyDto; isTea
         <div className={`qst-msg ${isMine ? 'qst-msg--mine' : 'qst-msg--theirs'}`}>
             <span className="qst-msg__name">{msg.senderFullName}</span>
             <div className="qst-msg__bubble">
-                {msg.content}
+                <LinkifiedText as="span" text={msg.content} />
                 {msg.attachments?.map(file => <AttachmentCard key={file.id} file={file} url={`${baseUrl}/attachments/${file.id}`} />)}
             </div>
             <span className="qst-msg__time">{formatTime(msg.createdAtUtc)}</span>
@@ -398,7 +399,15 @@ export default function QuestionDetailPage() {
 
                     {/* Input bar or closed notice */}
                     {isClosed ? (
-                        <p className="qst-closed-notice">Вопрос закрыт — переписка завершена</p>
+                        <div className="qst-closed-notice">
+                            <p>Вопрос закрыт — переписка завершена</p>
+                            {!isTeacher && (
+                                <Link className="qst-closed-notice__new"
+                                    to={question?.laboratoryId ? `/questions/new?labId=${encodeURIComponent(question.laboratoryId)}` : '/questions/new'}>
+                                    Задать новый вопрос
+                                </Link>
+                            )}
+                        </div>
                     ) : (
                         <form className={`qst-chat-bar${dragging ? ' qst-chat-bar--dragging' : ''}`} onSubmit={handleSend} {...dropHandlers}>
                             {dragging && <div className="qst-drop-overlay" aria-hidden="true">{DETAIL_TEXT.dropHere}</div>}

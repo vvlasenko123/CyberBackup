@@ -4,8 +4,12 @@ import axiosInstance from '../../utils/axiosInstance';
 import { parseApiError, type ApiErrorInfo } from '../../utils/apiError';
 import LabWizard from '../../features/labWizard/LabWizard';
 import { emptyState, toPayload, type WizardState } from '../../features/labWizard/labWizardModel';
+import { applyManualChange, type ManualChange } from '../../features/labManual/labManual';
 
-const CREATE_TEXT = { failed: 'Не удалось создать лабораторную работу. Введённое сохранено — попробуйте ещё раз.' } as const;
+const CREATE_TEXT = {
+    failed: 'Не удалось создать лабораторную работу. Введённое сохранено — попробуйте ещё раз.',
+    manualFailed: 'Работа создана, но методичку загрузить не удалось. Приложите файл ещё раз и сохраните.',
+} as const;
 
 /** Новая работа по шагам (макет m12); `?group=<id>` из карточки группы сразу назначает её этой группе. */
 const LabCreatePage = () => {
@@ -26,12 +30,21 @@ const LabCreatePage = () => {
         return () => controller.abort();
     }, []);
 
-    const save = async (state: WizardState) => {
+    const save = async (state: WizardState, manual: ManualChange) => {
         if (saving) return false;
         setSaving(true);
         setSaveError(null);
         try {
             const res = await axiosInstance.post<{ id: string }>('/public/api/v1/teacher/laboratories', toPayload(state));
+            try {
+                await applyManualChange(res.data.id, manual);
+            } catch (err) {
+                // Работа уже создана: повтор в мастере создал бы дубль, поэтому ведём на правку, где файл приложить снова
+                const info = parseApiError(err, { fallback: CREATE_TEXT.manualFailed });
+                const manualError = info.message === CREATE_TEXT.manualFailed ? info.message : `${CREATE_TEXT.manualFailed} ${info.message}`;
+                navigate(`/labs/${res.data.id}/edit`, { state: { manualError } });
+                return true;
+            }
             navigate(`/labs/${res.data.id}`);
             return true;
         } catch (err) {

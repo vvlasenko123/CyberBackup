@@ -102,11 +102,27 @@ describe('LabDetailPage on a phone (CB-23)', () => {
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/lab-1/report');
     });
 
+    it('leads from the phone work card to my questions about this work', async () => {
+        server.use(http.get(DETAIL, () => HttpResponse.json(lab())));
+        open();
+        expect(await screen.findByRole('link', { name: 'Мои вопросы по этой работе' })).toHaveAttribute('href', '/questions?labId=lab-1');
+    });
+
+    it('quotes the teacher comment in the revision banner on the phone', async () => {
+        server.use(http.get(DETAIL, () => HttpResponse.json(lab({ reportStatus: 3, report: { reportId: 'r1', status: 3, teacherComment: 'См. https://example.org/guide' } }))));
+        open();
+        const link = await screen.findByRole('link', { name: 'https://example.org/guide' });
+        expect(link.closest('.lab-m-banner')).toHaveTextContent('Комментарий преподавателя');
+        expect(screen.queryByText(/на странице отчёта/)).not.toBeInTheDocument();
+    });
+
     it('offers the fixed version after a revision request and blocks upload after the deadline', async () => {
         server.use(http.get(DETAIL, () => HttpResponse.json(lab({ reportStatus: 3 }))));
         const { unmount } = open();
         expect(await screen.findByRole('button', { name: 'Загрузить исправленную версию' })).toBeEnabled();
         expect(screen.getByText('Нужны правки')).toBeInTheDocument();
+        // Комментария на карточке нет — текст говорит, где он, а не просит «посмотреть» его здесь
+        expect(screen.getByText(/Комментарий преподавателя — на странице отчёта/)).toBeInTheDocument();
         unmount();
 
         server.use(http.get(DETAIL, () => HttpResponse.json(lab({ deadlineAtUtc: '2020-03-01T20:59:00Z' }))));
@@ -126,6 +142,21 @@ describe('LabDetailPage on a phone (CB-23)', () => {
         expect(within(screen.getByRole('region', { name: 'Ключ стенда' })).getByText('K3Y-42')).toBeInTheDocument();
         expect(screen.getByLabelText('Флаг')).toBeInTheDocument();
         await userEvent.setup().click(screen.getByRole('button', { name: 'Открыть отчёт' }));
+        expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/lab-1/report');
+    });
+    it('opens the manual from the same card on a phone', async () => {
+        server.use(http.get(DETAIL, () => HttpResponse.json(lab({ manual: { id: 'm1', fileName: 'Методичка.pdf', contentType: 'application/pdf', sizeBytes: 1024 } }))));
+        open();
+        const section = await screen.findByRole('region', { name: 'Методичка' });
+        expect(within(section).getByRole('button', { name: 'Предпросмотр' })).toBeInTheDocument();
+        expect(within(section).getByRole('button', { name: 'Скачать Методичка.pdf' })).toBeInTheDocument();
+    });
+    it('after the deadline a returned report opens from the pinned button instead of being disabled', async () => {
+        server.use(http.get(DETAIL, () => HttpResponse.json(lab({ deadlineAtUtc: '2000-01-01T00:00:00Z', reportStatus: 3, allowReportUpload: true, report: { reportId: 'r1', status: 3 } }))));
+        open();
+        const button = await screen.findByRole('button', { name: 'Открыть отчёт' });
+        expect(button).toBeEnabled();
+        await userEvent.setup().click(button);
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/lab-1/report');
     });
 });

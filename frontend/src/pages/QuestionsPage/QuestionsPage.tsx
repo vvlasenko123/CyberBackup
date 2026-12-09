@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { LAB_QUESTIONS_PARAM, type LabQuestionsState } from '../../features/questions/labQuestions';
 import axiosInstance from '../../utils/axiosInstance';
 import { Icon } from '../../components/Icon';
 import CustomSelect from '../../components/CustomSelect/CustomSelect';
@@ -21,6 +22,7 @@ type QuestionStatus = typeof QuestionStatus[keyof typeof QuestionStatus];
 
 interface QuestionListItemDto {
     id: string;
+    laboratoryId?: string | null;
     laboratoryTitle: string | null;
     description: string;
     status: QuestionStatus;
@@ -31,6 +33,7 @@ interface TeacherQuestionListItemDto {
     id: string;
     studentFullName: string;
     groupName: string | null;
+    laboratoryId?: string | null;
     laboratoryTitle: string | null;
     description: string;
     status: QuestionStatus;
@@ -61,6 +64,31 @@ function StatusBadge({ status }: { status: QuestionStatus }) {
 }
 
 
+/** Фильтр «вопросы по работе» из адреса (`?labId=`), с подписью и сбросом. */
+function useLabFilter(items: { laboratoryId?: string | null; laboratoryTitle: string | null }[]) {
+    const [params, setParams] = useSearchParams();
+    const location = useLocation();
+    const labId = params.get(LAB_QUESTIONS_PARAM) ?? '';
+    const labTitle = (location.state as LabQuestionsState)?.labTitle
+        ?? items.find(q => q.laboratoryId === labId)?.laboratoryTitle
+        ?? null;
+    const clear = () => setParams(prev => {
+        const next = new URLSearchParams(prev);
+        next.delete(LAB_QUESTIONS_PARAM);
+        return next;
+    }, { replace: true });
+    return { labId, labTitle, clear };
+}
+
+function LabFilterChip({ title, onClear }: { title: string | null; onClear: () => void }) {
+    return (
+        <div className="qst-lab-filter" role="status">
+            <span className="qst-lab-filter__text">{title ? QUESTIONS_TEXT.labFilterOn(title) : QUESTIONS_TEXT.labFilterOnUnknown}</span>
+            <button type="button" className="qst-lab-filter__clear" onClick={onClear}>{QUESTIONS_TEXT.showAll}</button>
+        </div>
+    );
+}
+
 function StudentQuestionsList() {
     const navigate = useNavigate();
     const [items, setItems] = useState<QuestionListItemDto[]>([]);
@@ -85,11 +113,14 @@ function StudentQuestionsList() {
         setLoading(true);
         setAttempt(value => value + 1);
     };
+    // Студенческий список приходит целиком — фильтр по работе на клиенте
+    const { labId, labTitle, clear } = useLabFilter(items);
+    const shown = labId ? items.filter(q => q.laboratoryId === labId) : items;
 
     return (
         <div className="qst-page">
             <div className="qst-header qst-header--end">
-                <button className="qst-new-btn" onClick={() => navigate('/questions/new')}>
+                <button className="qst-new-btn" onClick={() => navigate(labId ? `/questions/new?labId=${encodeURIComponent(labId)}` : '/questions/new')}>
                     <Icon name="plus" size={14} />
                     {QUESTIONS_TEXT.ask}
                 </button>
@@ -98,14 +129,16 @@ function StudentQuestionsList() {
             <ErrorBanner className="qst-error-banner" error={error} onRetry={retry} />
             {loading && <QuestionCardsSkeleton rows={items.length || QUESTION_SKELETON_ROWS} />}
 
-            {!loading && !error && items.length === 0 && (
-                <div className="qst-empty">У вас пока нет вопросов</div>
+            {labId && <LabFilterChip title={labTitle} onClear={clear} />}
+
+            {!loading && !error && shown.length === 0 && (
+                <div className="qst-empty">{labId ? QUESTIONS_TEXT.emptyForLab : 'У вас пока нет вопросов'}</div>
             )}
 
-            {!loading && items.length > 0 && (
+            {!loading && shown.length > 0 && (
                 <div className="qst-list">
-                    {items.map(q => (
-                        <div key={q.id} className="qst-card" onClick={() => navigate(`/questions/${q.id}`)}>
+                    {shown.map(q => (
+                        <Link key={q.id} className="qst-card" to={`/questions/${q.id}`}>
                             <div className="qst-card__header">
                                 <p className="qst-card__title">{q.description.slice(0, 80)}{q.description.length > 80 ? '…' : ''}</p>
                                 <span className="qst-card__date">{formatDate(q.createdAtUtc)}</span>
@@ -116,7 +149,7 @@ function StudentQuestionsList() {
                                     <span className="qst-lab-link">{q.laboratoryTitle}</span>
                                 )}
                             </div>
-                        </div>
+                        </Link>
                     ))}
                 </div>
             )}
@@ -133,7 +166,6 @@ const STATUS_OPTIONS = [
 ];
 
 function TeacherQuestionsList() {
-    const navigate = useNavigate();
     const [items, setItems] = useState<TeacherQuestionListItemDto[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<ApiErrorInfo | null>(null);
@@ -143,6 +175,7 @@ function TeacherQuestionsList() {
     const [statusFilter, setStatusFilter] = useState('');
     const [labFilter, setLabFilter] = useState('');
     const [search, setSearch] = useState('');
+    const { labId, labTitle, clear } = useLabFilter(items);
 
     useEffect(() => {
         axiosInstance.get<string[]>('/public/api/v1/teacher/questions/lab-titles')
@@ -155,7 +188,9 @@ function TeacherQuestionsList() {
         setLoading(true);
         const params: Record<string, string> = { page: '1', pageSize: '50' };
         if (statusFilter) params.status = statusFilter;
-        if (labFilter)    params.laboratoryTitle = labFilter;
+        // Переход из карточки работы фильтрует по её id, а не по названию (у копий на новый период оно совпадает)
+        if (labId)        params.laboratoryId = labId;
+        else if (labFilter) params.laboratoryTitle = labFilter;
         if (search)       params.search = search;
 
         // Смена фильтра отменяет прошлый запрос, чтобы поздний ответ не перезаписал свежий список
@@ -168,7 +203,7 @@ function TeacherQuestionsList() {
             })
             .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         return () => controller.abort();
-    }, [statusFilter, labFilter, search, attempt]);
+    }, [statusFilter, labFilter, labId, search, attempt]);
 
     return (
         <div className="qst-page">
@@ -176,7 +211,7 @@ function TeacherQuestionsList() {
                 <CustomSelect className="qst-filter-dropdown" aria-label={QUESTIONS_TEXT.statusFilterLabel}
                     value={statusFilter} onChange={setStatusFilter} options={STATUS_OPTIONS} />
 
-                {labTitlesLoading ? <span className="qst-filter-select qst-filter-dropdown qst-control--skeleton" aria-hidden="true">{QUESTIONS_TEXT.allLabs}</span> : (
+                {labId ? <LabFilterChip title={labTitle} onClear={clear} /> : labTitlesLoading ? <span className="qst-filter-select qst-filter-dropdown qst-control--skeleton" aria-hidden="true">{QUESTIONS_TEXT.allLabs}</span> : (
                     <CustomSelect className="qst-filter-dropdown" aria-label={QUESTIONS_TEXT.labFilterLabel}
                         value={labFilter} onChange={setLabFilter}
                         options={[{ value: '', label: QUESTIONS_TEXT.allLabs }, ...labTitles.map(t => ({ value: t, label: t }))]} />
@@ -194,13 +229,13 @@ function TeacherQuestionsList() {
             {loading && <QuestionCardsSkeleton teacher rows={items.length || QUESTION_SKELETON_ROWS} />}
 
             {!loading && !error && items.length === 0 && (
-                <div className="qst-empty">Вопросов не найдено</div>
+                <div className="qst-empty">{labId ? QUESTIONS_TEXT.emptyForLabTeacher : 'Вопросов не найдено'}</div>
             )}
 
             {!loading && items.length > 0 && (
                 <div className="qst-list">
                     {items.map(q => (
-                        <div key={q.id} className="qst-card" onClick={() => navigate(`/questions/${q.id}`)}>
+                        <Link key={q.id} className="qst-card" to={`/questions/${q.id}`}>
                             <div className="qst-card__header">
                                 <p className="qst-card__title">{q.studentFullName}</p>
                                 <span className="qst-card__date">{formatDate(q.createdAtUtc)}</span>
@@ -215,7 +250,7 @@ function TeacherQuestionsList() {
                                 )}
                             </div>
                             <p className="qst-card__desc">{q.description}</p>
-                        </div>
+                        </Link>
                     ))}
                 </div>
             )}

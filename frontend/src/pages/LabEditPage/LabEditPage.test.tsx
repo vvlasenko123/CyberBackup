@@ -1,6 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { beforeEach, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import LabEditPage from './LabEditPage';
 import { API, server } from '../../test/mocks/server';
@@ -153,4 +153,79 @@ it('does not cut an old short description longer than 300 characters but blocks 
     await user.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
     expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/lab-1');
     expect((body?.shortDescription as string).length).toBe(300);
+});
+
+describe('manual (методичка) on edit', () => {
+    const manual = { id: 'm1', fileName: 'Методичка ЛР-5.pdf', contentType: 'application/pdf', sizeBytes: 2048, uploadedAtUtc: '2026-12-04T10:00:00Z' };
+    const manualApi = `${labApi}/manual`;
+
+    async function toContent(user: UserEvent) {
+        await screen.findByDisplayValue(labDetail.title);
+        await user.click(screen.getByRole('button', { name: /^Дальше/ }));
+    }
+
+    it('shows the saved file, keeps it when the text changes and does not touch the manual route', async () => {
+        const calls: string[] = [];
+        server.use(http.get(labApi, () => HttpResponse.json({ ...labDetail, manual })),
+            http.get(`${API}/public/api/v1/teacher/laboratories/blocks`, () => HttpResponse.json([])),
+            http.put(labApi, () => { calls.push('lab'); return new HttpResponse(null, { status: 204 }); }),
+            http.all(manualApi, ({ request }) => { calls.push(request.method); return new HttpResponse(null, { status: 204 }); }));
+        renderPage(<LabEditPage />, '/labs/:labId/edit', '/labs/lab-1/edit');
+        const user = userEvent.setup({ delay: null });
+        await toContent(user);
+        expect(screen.getByText('Методичка ЛР-5.pdf')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Заменить файл' })).toBeInTheDocument();
+        for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: /^Дальше/ }));
+        expect(screen.getByText('методичка «Методичка ЛР-5.pdf»')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+        expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/lab-1');
+        expect(calls).toEqual(['lab']);
+    });
+
+    it('replaces the file after saving the text, and removes it explicitly', async () => {
+        const calls: string[] = [];
+        server.use(http.get(labApi, () => HttpResponse.json({ ...labDetail, manual })),
+            http.get(`${API}/public/api/v1/teacher/laboratories/blocks`, () => HttpResponse.json([])),
+            http.put(labApi, () => { calls.push('lab'); return new HttpResponse(null, { status: 204 }); }),
+            http.put(manualApi, async ({ request }) => {
+                calls.push(`PUT ${((await request.formData()).get('file') as File).name}`);
+                return HttpResponse.json({ ...manual, id: 'm2' });
+            }));
+        renderPage(<LabEditPage />, '/labs/:labId/edit', '/labs/lab-1/edit');
+        // applyAccept: false — как выбор «Все файлы» в диалоге: проверка формата должна сработать сама
+        const user = userEvent.setup({ delay: null, applyAccept: false });
+        await toContent(user);
+        // Неподходящий файл не принимается до отправки
+        await user.upload(screen.getByLabelText('Методичка'), new File(['x'], 'screens.png', { type: 'image/png' }));
+        expect(screen.getByRole('alert')).toHaveTextContent('Методичка — файл PDF или DOCX');
+        await user.upload(screen.getByLabelText('Методичка'), new File(['%PDF-'], 'Новая редакция.pdf', { type: 'application/pdf' }));
+        expect(screen.getByText('Новая редакция.pdf')).toBeInTheDocument();
+        expect(screen.getByText('Будет загружена при сохранении')).toBeInTheDocument();
+        for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: /^Дальше/ }));
+        await user.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+        expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/lab-1');
+        expect(calls).toEqual(['lab', 'PUT Новая редакция.pdf']);
+    });
+
+    it('removes the manual and reports a failed manual change without losing the saved text', async () => {
+        let deletes = 0;
+        server.use(http.get(labApi, () => HttpResponse.json({ ...labDetail, manual })),
+            http.get(`${API}/public/api/v1/teacher/laboratories/blocks`, () => HttpResponse.json([])),
+            http.put(labApi, () => new HttpResponse(null, { status: 204 })),
+            http.delete(manualApi, () => ++deletes === 1
+                ? HttpResponse.json({ code: 'laboratory.archived', message: 'Работа в архиве' }, { status: 409 })
+                : new HttpResponse(null, { status: 204 })));
+        renderPage(<LabEditPage />, '/labs/:labId/edit', '/labs/lab-1/edit');
+        const user = userEvent.setup({ delay: null });
+        await toContent(user);
+        await user.click(screen.getByRole('button', { name: 'Убрать методичку' }));
+        expect(screen.getByText('«Методичка ЛР-5.pdf» будет убрана при сохранении')).toBeInTheDocument();
+        for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: /^Дальше/ }));
+        expect(screen.getByText('без методички')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+        expect(await screen.findByText(/Текст работы сохранён, но методичку изменить не удалось/)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Сохранить изменения' }));
+        expect(await screen.findByLabelText('Current route')).toHaveTextContent('/labs/lab-1');
+        expect(deletes).toBe(2);
+    });
 });

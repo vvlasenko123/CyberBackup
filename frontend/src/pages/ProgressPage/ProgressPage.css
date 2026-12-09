@@ -145,6 +145,24 @@
     margin-bottom: 16px;
 }
 
+.prog-lab-item__link {
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.prog-lab-item__link:hover {
+    color: #ffffff;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.prog-lab-item__link:focus-visible {
+    outline: 2px solid #7cc0ff;
+    outline-offset: 2px;
+    border-radius: 2px;
+}
+
 .prog-lab-item:last-child {
     margin-bottom: 0;
 }

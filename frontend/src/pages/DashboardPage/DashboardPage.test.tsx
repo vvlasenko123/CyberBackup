@@ -130,6 +130,24 @@ it('loads the next page and recovers from a failed feed request', async () => {
     expect(pages).toEqual(['1', '1', '2']);
 });
 
+it('shows a showcase announcement to the student with a working link and keeps markup as text', async () => {
+    setSession();
+    const showcase = {
+        ...post, id: 'p-show', title: 'Стенд «Защита веб-приложений»',
+        content: 'Учебный стенд кафедры.\nОткрыть: https://lab.example.urfu.ru/web-sec. Доступ из сети УрФУ или через VPN.\n<b>не разметка</b> javascript:alert(1)',
+    };
+    server.use(...studentSidebar(), http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [showcase], totalCount: 1 })));
+    renderPage(<DashboardPage />);
+    const card = (await screen.findByText('Стенд «Защита веб-приложений»')).closest('article')!;
+    const link = within(card).getByRole('link', { name: 'https://lab.example.urfu.ru/web-sec' });
+    expect(link).toHaveAttribute('href', 'https://lab.example.urfu.ru/web-sec');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+    expect(within(card).getAllByRole('link')).toHaveLength(1);
+    expect(card.querySelector('b')).toBeNull();
+    expect(card).toHaveTextContent('<b>не разметка</b>');
+    expect(card).toHaveTextContent('Доступ из сети УрФУ или через VPN.');
+});
 it('shows an empty feed state', async () => {
     setSession();
     server.use(...studentSidebar(), http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [], totalCount: 0 })));
@@ -180,7 +198,7 @@ it('says everything is handed in when nothing waits', async () => {
     setSession();
     server.use(...studentSidebar(), http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [], totalCount: 0 })));
     renderPage(<DashboardPage />);
-    expect(await screen.findByRole('heading', { name: 'Всё сдано' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Срочных дел нет' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Открыть лабораторные' })).toHaveAttribute('href', '/labs');
     expect(screen.getByText('Сроков впереди нет')).toBeInTheDocument();
 });
@@ -218,7 +236,7 @@ it('explains a failed work list in the hero and loads it again', async () => {
     const hero = await screen.findByRole('region', { name: 'Дальше' });
     expect(within(hero).getByRole('alert')).toHaveTextContent('trace-labs');
     await userEvent.setup().click(within(hero).getByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByRole('heading', { name: 'Всё сдано' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Срочных дел нет' })).toBeInTheDocument();
 });
 
 it('shows the teacher how many works wait, new questions and this week deadlines', async () => {
@@ -278,4 +296,19 @@ it('says how long ago the oldest work was submitted without rounding minutes up 
         http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [], totalCount: 0 })));
     renderPage(<DashboardPage />);
     expect(await screen.findByText(/Самая старая сдана 6 минут назад\./)).toBeInTheDocument();
+});
+
+it('makes a link in the teacher comment on the student hub clickable (stand check 09.12)', async () => {
+    setSession();
+    server.use(
+        ...studentSidebar().slice(3),
+        http.get(`${API}/public/api/v1/posts`, () => HttpResponse.json({ items: [], totalCount: 0 })),
+        http.get(`${API}/public/api/v1/laboratories`, () => HttpResponse.json({ items: [hubLab('bof', 'Buffer Overflow Basics', { status: 4 })], totalCount: 1 })),
+        http.get(`${API}/public/api/v1/questions/my`, () => HttpResponse.json({ items: [], totalCount: 0 })),
+        http.get(`${API}/public/api/v1/gradebook/my`, () => HttpResponse.json({ laboratories: [{ laboratoryId: 'bof', teacherComment: 'Образец: https://example.org/guide' }] })),
+    );
+    renderPage(<DashboardPage />);
+    const link = await screen.findByRole('link', { name: 'https://example.org/guide' });
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.closest('li')).toHaveTextContent('Нужны правки');
 });

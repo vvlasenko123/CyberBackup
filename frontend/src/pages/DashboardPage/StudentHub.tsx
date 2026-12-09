@@ -11,12 +11,13 @@ import {
 import '../../components/HeroPanel/HeroPanel.css';
 import './DashboardHub.css';
 import { serverNow } from '../../utils/serverClock';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
 
 const TEXT = {
     loading: 'Собираем ваши дела',
     errorTitle: 'Дальше',
     sub: 'Сначала то, что ждёт исправления, потом ближайший срок. Всё остальное — в разделе «Лабораторные».',
-    doneTitle: 'Всё сдано',
+    doneTitle: 'Срочных дел нет',
     doneSub: 'Правок, сроков на этой неделе и новых ответов нет. Следующую работу можно начать в «Лабораторных».',
     doneAction: 'Открыть лабораторные',
     more: (count: number) => `Ещё ${count} ${plural(count, ['дело', 'дела', 'дел'])} — в «Лабораторных»`,
@@ -99,7 +100,7 @@ export function StudentNextSteps({ labs }: { labs: ApiResource<Paged<HubLab>> })
                                 {step.meta && <span className="dash-next__meta">{step.meta}</span>}
                             </div>
                             <h3 className="dash-next__title">{step.title}</h3>
-                            <p className="dash-next__detail">{step.detail}</p>
+                            <LinkifiedText as="p" className="dash-next__detail" text={step.detail} />
                             <Link to={step.to} className={index === 0 ? 'hero-panel__primary dash-next__action' : 'hero-panel__secondary dash-next__action'}>
                                 {step.action}
                             </Link>

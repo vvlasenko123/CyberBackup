@@ -236,3 +236,28 @@ it('gives the student a link to the work but no teacher report link, and keeps o
     expect(work).toHaveTextContent('Старое название');
     expect(screen.queryByRole('link', { name: 'Открыть работу' })).not.toBeInTheDocument();
 });
+
+it('turns a link in a chat message into a safe link (ANNA-3)', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/questions/q1`, () => HttpResponse.json({
+        id: 'q1', laboratoryTitle: null, description: 'Вопрос', status: 0, createdAtUtc: '2026-01-01', studentFullName: 'Иван',
+        messages: [{ id: 'm1', senderFullName: 'Преподаватель', isFromTeacher: true, content: 'Посмотрите https://wiki.example.org/vpn', createdAtUtc: '2026-01-01' }],
+    })));
+    renderPage(<QuestionDetailPage />, '/questions/:questionId', '/questions/q1');
+    const link = await screen.findByRole('link', { name: 'https://wiki.example.org/vpn' });
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+});
+
+it.each(['student', 'teacher'])('offers the %s a next step in a closed question only when it can ask', async role => {
+    setSession(role);
+    const base = role === 'teacher' ? 'teacher/questions' : 'questions';
+    server.use(http.get(`${API}/public/api/v1/${base}/q1`, () => HttpResponse.json({
+        id: 'q1', laboratoryTitle: 'Сети', laboratoryId: 'lab-7', description: 'Вопрос', status: 2, createdAtUtc: '2026-01-01', studentFullName: 'Иван', messages: [],
+    })));
+    renderPage(<QuestionDetailPage />, '/questions/:questionId', '/questions/q1');
+    expect(await screen.findByText('Вопрос закрыт — переписка завершена')).toBeInTheDocument();
+    const next = screen.queryByRole('link', { name: 'Задать новый вопрос' });
+    if (role === 'teacher') expect(next).toBeNull();
+    else expect(next).toHaveAttribute('href', '/questions/new?labId=lab-7');
+});

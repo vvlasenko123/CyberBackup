@@ -56,5 +56,10 @@ public sealed record GetTeacherLaboratoryDetailsResponse
 
     public string? SourceLaboratoryTitle { get; init; }
     public IReadOnlyCollection<LaboratoryHintInputDto> Hints { get; init; } = [];
+
+    /// <summary>
+    /// Методичка к заданию; null — работа без методички
+    /// </summary>
+    public LaboratoryManualDto? Manual { get; init; }
 }
 

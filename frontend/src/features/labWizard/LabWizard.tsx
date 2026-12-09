@@ -7,6 +7,9 @@ import LaboratoryGroups from '../../components/LaboratoryGroups/LaboratoryGroups
 import LaboratoryFlagSettings from '../../components/LaboratoryFlagSettings/LaboratoryFlagSettings';
 import { FLAG_MODE } from '../../components/LaboratoryFlagSettings/flagSettings';
 import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
+import { FileTypeIcon } from '../../components/AttachmentCard/FileTypeIcon';
+import { formatFileSize } from '../../utils/files';
+import { KEEP_MANUAL, MANUAL_ACCEPT, MANUAL_MAX_BYTES, manualFileError, type LabManual, type ManualChange } from '../labManual/labManual';
 import type { ApiErrorInfo } from '../../utils/apiError';
 import { describeDeadline, plural } from '../labs/labStatus';
 import StudentLabDesktop from '../../pages/LabDetailPage/StudentLabDesktop';
@@ -92,6 +95,17 @@ const TEXT = {
     miniFlag: (personal: boolean | null) => personal === null ? 'Флаг: нет' : personal ? 'Флаг: персональный' : 'Флаг: общий',
     miniEmptyTitle: 'Название работы',
     miniAction: 'Сдать отчёт',
+    manual: 'Методичка',
+    manualHint: `Необязательно. PDF или DOCX до ${formatFileSize(MANUAL_MAX_BYTES)}: пояснения и скриншоты. Студент откроет её из карточки работы.`,
+    manualChoose: 'Выбрать файл',
+    manualReplace: 'Заменить файл',
+    manualRemove: 'Убрать методичку',
+    manualUndo: 'Вернуть',
+    manualNew: 'Будет загружена при сохранении',
+    manualRemoved: (name: string) => `«${name}» будет убрана при сохранении`,
+    manualDraftNote: 'Файл методички в черновике не хранится — выберите его снова.',
+    miniManual: (has: boolean) => has ? 'Методичка: есть' : 'Методичка: нет',
+    summaryManual: (name: string | null) => name ? `методичка «${name}»` : 'без методички',
 } as const;
 
 const TIME = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -108,8 +122,10 @@ type Props = {
     blocks: string[];
     blocksLoading?: boolean;
     saving: boolean;
-    saveError: ApiErrorInfo | null;
-    onSave: (state: WizardState) => Promise<boolean>;
+    saveError: ApiErrorInfo | string | null;
+    /** Сохранённая методичка работы (правка); у новой работы — null */
+    initialManual?: LabManual | null;
+    onSave: (state: WizardState, manual: ManualChange) => Promise<boolean>;
     onCancel: () => void;
 };
 
@@ -129,6 +145,7 @@ const describe = (id: string, error?: string, hint?: string) => error ? `${id}-e
 
 export default function LabWizard({
     mode, labId, initial, hasExpectedFlag = false, savedPersonalLabId = null, blocks, blocksLoading = false, saving, saveError, onSave, onCancel,
+    initialManual = null,
 }: Props) {
     const key = draftKey(labId);
     const [state, setState] = useState<WizardState>(initial);
@@ -138,6 +155,9 @@ export default function LabWizard({
     const [pendingDraft, setPendingDraft] = useState<Draft | null>(() => loadDraft(key));
     const [savedAt, setSavedAt] = useState<string | null>(null);
     const [dirty, setDirty] = useState(false);
+    const [manualChange, setManualChange] = useState<ManualChange>(KEEP_MANUAL);
+    const [manualError, setManualError] = useState('');
+    const manualInput = useRef<HTMLInputElement>(null);
     const stepHeading = useRef<HTMLHeadingElement>(null);
     const firstRender = useRef(true);
     const options = useMemo(() => ({ hasExpectedFlag, isNew: mode === 'create' }), [hasExpectedFlag, mode]);
@@ -200,7 +220,7 @@ export default function LabWizard({
             setShownErrors(stepErrors(invalid, state, options));
             return;
         }
-        if (await onSave(state)) clearDraft(key);
+        if (await onSave(state, manualChange)) clearDraft(key);
     };
 
     const resumeDraft = () => {
@@ -217,6 +237,17 @@ export default function LabWizard({
     };
 
     const { form, hints, flag } = state;
+    // Какая методичка будет у работы после сохранения: новый файл, сохранённая или никакой
+    const manualAfterSave: LabManual | null = manualChange.kind === 'replace'
+        ? { id: 'preview', fileName: manualChange.file.name, contentType: manualChange.file.type, sizeBytes: manualChange.file.size }
+        : manualChange.kind === 'remove' ? null : initialManual;
+    const pickManual = (file: File | undefined) => {
+        if (!file) return;
+        const error = manualFileError(file);
+        setManualError(error ?? '');
+        if (!error) setManualChange({ kind: 'replace', file });
+        if (manualInput.current) manualInput.current.value = '';
+    };
     const paidHints = hints.filter(hint => Number(hint.penalty) > 0).length;
     const errorCount = Object.keys(shownErrors).length;
 
@@ -227,6 +258,7 @@ export default function LabWizard({
         maxPoints: Number(form.maxPoints) || 0, earnedPoints: 0, hasFlag: flag.hasFlag, flagAlreadySubmitted: false,
         flagMode: flag.flagMode, flagTemplate: flag.flagTemplate, standKey: null, reportStatus: 0, allowReportUpload: true,
         deadlineAtUtc: form.deadline ? new Date(form.deadline).toISOString() : null, flagAttempts: null,
+        manual: manualAfterSave,
     };
     const studentHints: MobileHint[] = hints.map((hint, i) => ({
         id: hint.key, orderNumber: i + 1, title: hint.title.trim() || null, penaltyPoints: Number(hint.penalty) || 0, isOpened: false, text: null,
@@ -269,6 +301,7 @@ export default function LabWizard({
                     <p>
                         {TEXT.draftFound(DATE_TIME.format(new Date(pendingDraft.savedAt)))}
                         {pendingDraft.state.flag.hasFlag && pendingDraft.state.flag.flagMode === FLAG_MODE.static && ` ${TEXT.draftFlagNote}`}
+                        {mode === 'create' && ` ${TEXT.manualDraftNote}`}
                     </p>
                     <div className="lwz-draft__actions">
                         <button type="button" className="lwz-btn lwz-btn--primary" onClick={resumeDraft}>{TEXT.draftResume}</button>
@@ -326,6 +359,41 @@ export default function LabWizard({
                                 <textarea className="lwz-input lwz-textarea" {...fieldProps('description')} rows={6} value={form.description}
                                     placeholder={TEXT.descriptionPlaceholder} onChange={event => setForm('description', event.target.value)} />
                             </Field>
+                            <div className="lwz-field lwz-manual">
+                                <span className="lwz-label" id="lwz-manual-label">{TEXT.manual}</span>
+                                {manualAfterSave && (
+                                    <div className="lwz-manual__file">
+                                        <FileTypeIcon name={manualAfterSave.fileName} />
+                                        <span className="lwz-manual__name" title={manualAfterSave.fileName}>{manualAfterSave.fileName}</span>
+                                        <span className="lwz-manual__size">{formatFileSize(manualAfterSave.sizeBytes)}</span>
+                                    </div>
+                                )}
+                                {manualChange.kind === 'replace' && <span className="lwz-hint" role="status">{TEXT.manualNew}</span>}
+                                {manualChange.kind === 'remove' && initialManual && (
+                                    <span className="lwz-hint" role="status">{TEXT.manualRemoved(initialManual.fileName)}</span>
+                                )}
+                                <div className="lwz-manual__actions">
+                                    <input ref={manualInput} type="file" id="lwz-manual" className="lwz-sr-only" accept={MANUAL_ACCEPT}
+                                        aria-labelledby="lwz-manual-label" aria-describedby={manualError ? 'lwz-manual-error' : 'lwz-manual-hint'}
+                                        onChange={event => pickManual(event.target.files?.[0])} />
+                                    <button type="button" className="lwz-btn" onClick={() => manualInput.current?.click()} disabled={saving}>
+                                        {manualAfterSave ? TEXT.manualReplace : TEXT.manualChoose}
+                                    </button>
+                                    {manualAfterSave && (
+                                        <button type="button" className="lwz-btn" disabled={saving} onClick={() => {
+                                            setManualError('');
+                                            setManualChange(initialManual ? { kind: 'remove' } : KEEP_MANUAL);
+                                        }}>{TEXT.manualRemove}</button>
+                                    )}
+                                    {manualChange.kind !== 'keep' && initialManual && (
+                                        <button type="button" className="lwz-btn" disabled={saving}
+                                            onClick={() => { setManualError(''); setManualChange(KEEP_MANUAL); }}>{TEXT.manualUndo}</button>
+                                    )}
+                                </div>
+                                {manualError
+                                    ? <span className="lwz-error" id="lwz-manual-error" role="alert">{manualError}</span>
+                                    : <span className="lwz-hint" id="lwz-manual-hint">{TEXT.manualHint}</span>}
+                            </div>
                             <Field id="lwz-narrative" label={TEXT.narrative}>
                                 <textarea className="lwz-input lwz-textarea" id="lwz-narrative" rows={3} value={form.narrative}
                                     placeholder={TEXT.narrativePlaceholder} onChange={event => setForm('narrative', event.target.value)} />
@@ -426,6 +494,7 @@ export default function LabWizard({
                             <ul className="lwz-summary">
                                 <li>{TEXT.summaryRows.points(Number(form.maxPoints) || 0)}</li>
                                 <li>{TEXT.summaryRows.hints(hints.length, paidHints)}</li>
+                                <li>{TEXT.summaryManual(manualAfterSave?.fileName ?? null)}</li>
                                 <li>{TEXT.summaryRows.flag(flag.hasFlag, flag.flagMode === FLAG_MODE.personal)}</li>
                                 <li>{TEXT.summaryRows.groups(form.restrictToGroups, form.groupIds.length)}</li>
                                 <li>{TEXT.summaryRows.published(form.isPublished)}</li>
@@ -481,6 +550,7 @@ export default function LabWizard({
                         <p className="lwz-aside__meta">
                             <span>{TEXT.miniHints(hints.length, paidHints)}</span>
                             <span>{TEXT.miniFlag(flag.hasFlag ? flag.flagMode === FLAG_MODE.personal : null)}</span>
+                            <span>{TEXT.miniManual(Boolean(manualAfterSave))}</span>
                         </p>
                     </aside>
                 )}

@@ -1,13 +1,21 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
-import { describe, it, expect, vi } from 'vitest';
+import { beforeAll, describe, it, expect, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import LabDetailPage from './LabDetailPage';
 import { API, server } from '../../test/mocks/server';
 import { renderPage } from '../../test/render';
 import { setSession } from '../../test/helpers/session';
 import { labDetail } from '../../test/fixtures';
+
+// Ленивые диалоги CB-21 грузятся заранее: иначе под полным прогоном модуль компилируется внутри теста дольше его лимита
+beforeAll(async () => {
+    await Promise.all([
+        import('../../features/labLifecycle/CopyLabsDialog'),
+        import('../../features/labLifecycle/LabActionDialog'),
+    ]);
+}, 30_000);
 
 function RouteWithSearch() {
     const location = useLocation();
@@ -282,5 +290,142 @@ describe('teacher archive and copy (CB-21)', () => {
         await user.click(screen.getByRole('button', { name: '«Сети 2025»' }));
         expect(await screen.findByText('Старое условие')).toBeInTheDocument();
         expect(screen.queryByText('Скопировано из')).not.toBeInTheDocument();
+    }, 15_000); // ждёт ленивый диалог до 10 с — лимит теста должен быть больше
+});
+
+describe('manual (методичка) in the work card', () => {
+    const manual = { id: 'm1', fileName: 'Методичка ЛР-5.pdf', contentType: 'application/pdf', sizeBytes: 2048 };
+
+    it('lets the assigned student download the manual from the card by the student route', async () => {
+        setSession();
+        let downloads = 0;
+        vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:manual');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+        server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({ ...labDetail, manual })),
+            http.get(`${API}/public/api/v1/laboratories/lab-1/manual`, () => { downloads++; return new HttpResponse('%PDF-1.7', { headers: { 'Content-Type': 'application/pdf' } }); }));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        const section = await screen.findByRole('region', { name: 'Методичка' });
+        expect(within(section).getByText('Методичка ЛР-5.pdf')).toBeInTheDocument();
+        expect(within(section).getByText('2 КБ')).toBeInTheDocument();
+        expect(within(section).getByRole('button', { name: 'Предпросмотр' })).toBeInTheDocument();
+        await userEvent.setup().click(within(section).getByRole('button', { name: 'Скачать Методичка ЛР-5.pdf' }));
+        await vi.waitFor(() => expect(downloads).toBe(1));
     });
+
+    it('shows no manual block for an old work without one', async () => {
+        setSession();
+        server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json(labDetail)));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        expect(await screen.findByText('Изучите сеть')).toBeInTheDocument();
+        expect(screen.queryByRole('region', { name: 'Методичка' })).not.toBeInTheDocument();
+    });
+
+    it('shows the teacher the saved manual in the card', async () => {
+        setSession('teacher');
+        server.use(http.get(`${API}/public/api/v1/teacher/laboratories/lab-1`, () => HttpResponse.json({ ...labDetail, manual })));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        const section = await screen.findByRole('region', { name: 'Методичка' });
+        expect(within(section).getByText('Методичка ЛР-5.pdf')).toBeInTheDocument();
+    });
+});
+
+describe('no dead ends on the way to the own report (встреча 04.12)', () => {
+    it.each([1, 4])('desktop card opens the report that is under review or accepted (status %s)', async status => {
+        setSession();
+        server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({
+            ...labDetail, reportStatus: status, allowReportUpload: false, report: { reportId: 'r1', status },
+        })));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        await userEvent.setup().click(await screen.findByRole('button', { name: 'Открыть отчёт' }));
+        expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/lab-1/report');
+    });
+
+    it('after the deadline a returned report still opens instead of a disabled upload', async () => {
+        setSession();
+        server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({
+            ...labDetail, deadlineAtUtc: '2000-01-01T00:00:00Z', reportStatus: 3, allowReportUpload: true, report: { reportId: 'r1', status: 3 },
+        })));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        const open = await screen.findByRole('button', { name: 'Открыть отчёт' });
+        expect(open).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Загрузить исправление' })).not.toBeInTheDocument();
+    });
+
+    it('a failed card load offers retry and the way back to the list', async () => {
+        setSession();
+        let calls = 0;
+        server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => ++calls === 1
+            ? HttpResponse.json({ code: 'server.internal_error', message: 'x' }, { status: 500 })
+            : HttpResponse.json(labDetail)));
+        renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+        expect(await screen.findByRole('button', { name: 'Лабораторные' })).toBeInTheDocument();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Повторить' }));
+        expect(await screen.findByText('Изучите сеть')).toBeInTheDocument();
+    });
+});
+
+it.each(['student', 'teacher'])('makes addresses in the task description and goal clickable for %s (ANNA-3)', async role => {
+    setSession(role);
+    server.use(http.get(`${API}/public/api/v1/${role === 'teacher' ? 'teacher/' : ''}laboratories/lab-1`, () => HttpResponse.json({
+        ...labDetail, description: 'Материалы: https://docs.example.org/net.', goal: 'Сверьтесь с https://goal.example.org/check',
+    })));
+    renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+    const material = await screen.findByRole('link', { name: 'https://docs.example.org/net' });
+    expect(material).toHaveAttribute('target', '_blank');
+    expect(material.getAttribute('rel')).toContain('noopener');
+    expect(screen.getByRole('link', { name: 'https://goal.example.org/check' })).toHaveAttribute('href', 'https://goal.example.org/check');
+});
+
+it('leads the teacher from the work card to the reports of this work', async () => {
+    setSession('teacher');
+    server.use(http.get(`${API}/public/api/v1/teacher/laboratories/lab-1`, () => HttpResponse.json(labDetail)));
+    render(<MemoryRouter initialEntries={['/labs/lab-1']}><Routes>
+        <Route path="/labs/:labId" element={<LabDetailPage />} />
+        <Route path="*" element={<RouteWithSearch />} />
+    </Routes></MemoryRouter>);
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Отчёты по работе' }));
+    expect(screen.getByLabelText('Route with search')).toHaveTextContent('/teacher/reports?tab=all&lab=lab-1');
+});
+
+it('names the report step as a task until the report is handed in', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({ ...labDetail, hasFlag: false, reportStatus: 0 })));
+    renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+    const track = await screen.findByRole('list', { name: 'Ход работы' });
+    const current = within(track).getAllByRole('listitem').find(item => item.getAttribute('aria-current') === 'step');
+    expect(current).toHaveTextContent('Сдать отчёт');
+    expect(track).not.toHaveTextContent('Отчёт сдан');
+});
+
+it('shows the teacher comment on the work card while the report waits for a fix, with a working link', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({
+        ...labDetail, reportStatus: 3, report: { reportId: 'r1', status: 3, teacherComment: 'Добавьте вывод, образец: https://example.org/guide' },
+    })));
+    renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+    const card = await screen.findByRole('region', { name: 'Комментарий преподавателя' });
+    expect(card).toHaveTextContent('«Добавьте вывод, образец: https://example.org/guide»');
+    expect(within(card).getByRole('link', { name: 'https://example.org/guide' })).toHaveAttribute('target', '_blank');
+});
+
+it('does not show an old comment once the report is accepted', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/laboratories/lab-1`, () => HttpResponse.json({
+        ...labDetail, reportStatus: 4, report: { reportId: 'r1', status: 4, teacherComment: 'Отлично' },
+    })));
+    renderPage(<LabDetailPage />, '/labs/:labId', '/labs/lab-1');
+    await screen.findByRole('list', { name: 'Ход работы' });
+    expect(screen.queryByRole('region', { name: 'Комментарий преподавателя' })).not.toBeInTheDocument();
+});
+
+it.each(['student', 'teacher'])('leads the %s from the work card to the questions about this work', async role => {
+    setSession(role);
+    server.use(http.get(`${API}/public/api/v1/${role === 'teacher' ? 'teacher/' : ''}laboratories/lab-1`, () => HttpResponse.json(labDetail)));
+    render(<MemoryRouter initialEntries={['/labs/lab-1']}><Routes>
+        <Route path="/labs/:labId" element={<LabDetailPage />} />
+        <Route path="*" element={<RouteWithSearch />} />
+    </Routes></MemoryRouter>);
+    const name = role === 'teacher' ? 'Вопросы студентов по работе' : 'Мои вопросы по этой работе';
+    await userEvent.setup().click(await screen.findByRole('link', { name }));
+    expect(screen.getByLabelText('Route with search')).toHaveTextContent('/questions?labId=lab-1');
 });

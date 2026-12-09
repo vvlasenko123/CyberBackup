@@ -81,6 +81,7 @@ public static class ApplicationStartUp
         services.AddScoped<AuthHousekeepingService>();
         services.AddScoped<ILaboratoryService, LaboratoryService>();
         services.AddScoped<ILaboratoryLifecycleService, LaboratoryLifecycleService>();
+        services.AddScoped<ILaboratoryManualService, LaboratoryManualService>();
         services.AddSingleton<GradebookExportGate>();
         services.AddScoped<IGradebookExportService, GradebookExportService>();
         services.AddScoped<ILaboratoryFlagHashService, LaboratoryFlagHashService>();

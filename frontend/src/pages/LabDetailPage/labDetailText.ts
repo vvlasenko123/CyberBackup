@@ -10,7 +10,8 @@ export const LAB_MOBILE_TEXT = {
     reportPending: 'Отчёт на проверке',
     reportPendingHint: 'Результат появится после проверки преподавателем.',
     reportRevision: 'Нужны правки',
-    reportRevisionHint: 'Посмотрите комментарий преподавателя и загрузите новую версию.',
+    teacherComment: 'Комментарий преподавателя',
+    reportRevisionHint: 'Комментарий преподавателя — на странице отчёта: откройте её кнопкой внизу экрана.',
     reportAccepted: 'Отчёт принят',
     task: 'Задание',
     goal: 'Цель',
@@ -28,6 +29,7 @@ export const LAB_MOBILE_TEXT = {
     opening: 'Открываем…',
     flag: 'Сдача флага',
     ask: 'Задать вопрос преподавателю',
+    myQuestions: 'Мои вопросы по этой работе',
     upload: 'Загрузить отчёт',
     uploadFix: 'Загрузить исправленную версию',
     openReport: 'Открыть отчёт',
@@ -55,4 +57,10 @@ export function parseCredentials(raw: string): { login: string; password: string
     const pair = text.match(/^([^\s/:]+)\s*[/:]\s*([^\s/]\S*)$/);
     if (pair) return { login: pair[1], password: pair[2] };
     return null;
+}
+
+/** Комментарий к правкам: показывается на карточке работы, пока отчёт ждёт исправления (reportStatus 3). */
+export function revisionCommentOf(lab: { reportStatus: number; report?: { teacherComment?: string | null } | null }): string | null {
+    const comment = lab.report?.teacherComment?.trim();
+    return lab.reportStatus === 3 && comment ? comment : null;
 }

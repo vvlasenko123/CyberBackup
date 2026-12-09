@@ -174,7 +174,7 @@ internal static class ApiErrors
             => StatusCodes.Status403Forbidden,
         ErrorCodes.GroupNotFound or ErrorCodes.GroupMemberNotFound or ErrorCodes.UserNotFound or
         ErrorCodes.GradebookNotFound or ErrorCodes.LaboratoryNotFound or ErrorCodes.LaboratoryHintNotFound or
-        ErrorCodes.LaboratoryReportNotFound or ErrorCodes.LaboratoryReportVersionNotFound or
+        ErrorCodes.LaboratoryReportNotFound or ErrorCodes.LaboratoryReportVersionNotFound or ErrorCodes.LaboratoryManualNotFound or
         ErrorCodes.QuestionNotFound or ErrorCodes.QuestionAttachmentNotFound or
         ErrorCodes.PostNotFound
             => StatusCodes.Status404NotFound,
@@ -185,7 +185,7 @@ internal static class ApiErrors
         ErrorCodes.LaboratoryFlagSecretUnavailable or ErrorCodes.LaboratoryArchived or
         ErrorCodes.RequestIdempotencyKeyReused
             => StatusCodes.Status409Conflict,
-        ErrorCodes.LaboratoryReportFileTooLarge => StatusCodes.Status413PayloadTooLarge,
+        ErrorCodes.LaboratoryReportFileTooLarge or ErrorCodes.LaboratoryManualFileTooLarge => StatusCodes.Status413PayloadTooLarge,
         // CB-17: форум
         ErrorCodes.ForumTopicNotFound or ErrorCodes.ForumReplyNotFound => StatusCodes.Status404NotFound,
         ErrorCodes.ForumAcceptForbidden => StatusCodes.Status403Forbidden,

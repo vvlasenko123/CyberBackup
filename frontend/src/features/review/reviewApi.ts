@@ -125,7 +125,8 @@ export function waitingDuration(sinceIso: string, now: Date = serverNow()): { la
     const diff = Math.max(0, now.getTime() - since);
     const days = Math.floor(diff / DAY_MS);
     if (days >= 1) return { label: `${days} ${plural(days, ['день', 'дня', 'дней'])}`, days };
-    const hours = Math.max(1, Math.floor(diff / HOUR_MS));
+    const hours = Math.floor(diff / HOUR_MS);
+    if (hours < 1) return { label: 'меньше часа', days: 0 };
     return { label: `${hours} ${plural(hours, ['час', 'часа', 'часов'])}`, days: 0 };
 }
 

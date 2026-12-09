@@ -704,7 +704,16 @@
     margin-top: 16px;
 }
 
-.lab-detail-teacher-actions > button { width: 100%; }
+.lab-detail-teacher-actions > button,
+.lab-detail-teacher-actions > a { width: 100%; }
+
+.lab-detail-btn-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    text-decoration: none;
+}
 
 .lab-detail-btn-ghost {
     padding: 10px 20px;
@@ -722,6 +731,7 @@
 .lab-detail-btn-ghost:hover { background: #1A2232; }
 
 .lab-detail-teacher-actions button:focus-visible,
+.lab-detail-teacher-actions a:focus-visible,
 .lab-detail-source-link:focus-visible {
     outline: 2px solid #60A5FA;
     outline-offset: 2px;
@@ -891,6 +901,19 @@
     font-size: 15px;
     line-height: 1.4;
 }
+
+.lab-m-banner__label {
+    margin: 8px 0 0;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.8;
+}
+
+.lab-m-banner__quote {
+    user-select: text;
+}
+
+.lab-d-card--revision { border-left: 3px solid #F59E0B; }
 
 .lab-m-section {
     display: flex;
@@ -1253,4 +1276,30 @@ a.lab-d-copy__value { color: var(--link); text-decoration: none; }
     .lab-d .lab-detail-sidebar {
         width: 100%;
     }
+}
+
+.lab-d-questions-link,
+.lab-m-questions-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    margin-top: 6px;
+    color: #7cc0ff;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.lab-d-questions-link:hover,
+.lab-m-questions-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.lab-d-questions-link:focus-visible,
+.lab-m-questions-link:focus-visible {
+    outline: 2px solid #7cc0ff;
+    outline-offset: 2px;
+    border-radius: 8px;
 }

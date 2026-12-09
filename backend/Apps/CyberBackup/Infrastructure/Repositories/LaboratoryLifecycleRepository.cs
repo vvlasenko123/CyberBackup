@@ -166,6 +166,14 @@ public sealed class LaboratoryLifecycleRepository : ILaboratoryLifecycleReposito
             SELECT n.id, g.id
             FROM unnest(@NewIds::uuid[]) AS n(id)
             CROSS JOIN unnest(@GroupIds::uuid[]) AS g(id);
+
+            -- Методичка копии ссылается на тот же объект; FOR SHARE: замена методички источника дождётся копии
+            -- и не удалит объект, на который уже ссылается копия
+            INSERT INTO laboratory_manuals (laboratory_work_id, id, storage_path, file_name, content_type, size_bytes, uploaded_at_utc, uploaded_by)
+            SELECT m.new_id, lm.id, lm.storage_path, lm.file_name, lm.content_type, lm.size_bytes, lm.uploaded_at_utc, lm.uploaded_by
+            FROM unnest(@SourceIds::uuid[], @NewIds::uuid[]) AS m(source_id, new_id)
+            JOIN laboratory_manuals lm ON lm.laboratory_work_id = m.source_id
+            FOR SHARE OF lm;
             """,
             new
             {

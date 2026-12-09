@@ -1,6 +1,8 @@
 import LabDetailSkeleton from './LabDetailSkeleton';
 import { lazy, Suspense, useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import { reviewPathOf } from '../../features/review/reviewApi';
+import { labQuestionsPath } from '../../features/questions/labQuestions';
 import axiosInstance from '../../utils/axiosInstance';
 import { lockFromSeconds } from './flagAttempts';
 import type { FlagAttempts, FlagLock } from './flagAttempts';
@@ -13,6 +15,12 @@ import HintConfirmDialog from './HintConfirmDialog';
 import { HINT_CONFIRM_TEXT, LAB_MOBILE_TEXT } from './labDetailText';
 import { serverNow } from '../../utils/serverClock';
 import Icon from '../../components/Icon';
+import { ErrorBanner } from '../../components/ErrorBanner/ErrorBanner';
+import { MobileBackBar } from '../../components/MobileUi/MobileUi';
+import '../../components/MobileUi/MobileUi.css';
+import LabManualCard from '../../features/labManual/LabManualCard';
+import { teacherManualUrl, type LabManual } from '../../features/labManual/labManual';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
 
 type LabDifficulty = 1 | 2 | 3;
 
@@ -50,8 +58,9 @@ type StudentLabDetail = {
     canResubmitReport: boolean;
     deadlineAtUtc: string | null;
     hints: StudentHint[];
-    report: { reportId: string; status: number } | null;
+    report: { reportId: string; status: number; teacherComment?: string | null } | null;
     flagAttempts?: FlagAttempts | null;
+    manual?: LabManual | null;
 };
 
 type TeacherHint = {
@@ -83,6 +92,7 @@ type TeacherLabDetail = {
     archivedAtUtc?: string | null;
     sourceLaboratoryId?: string | null;
     sourceLaboratoryTitle?: string | null;
+    manual?: LabManual | null;
 };
 
 const CopyLabsDialog = lazy(() => import('../../features/labLifecycle/CopyLabsDialog'));
@@ -93,6 +103,8 @@ const TEACHER_TEXT = {
     archive: 'В архив',
     restore: 'Вернуть из архива',
     edit: 'Редактировать',
+    reports: 'Отчёты по работе',
+    questions: 'Вопросы студентов по работе',
     copiedFrom: 'Скопировано из',
     archivedTitle: 'Работа в архиве',
     archivedBody: (date: string) => `С ${date} её не видят студенты и её нельзя назначить. Отчёты, оценки и ведомость сохранены. Чтобы изменить работу, верните её из архива.`,
@@ -124,6 +136,7 @@ const LabDetailPage = () => {
     const [hints, setHints] = useState<StudentHint[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [attempt, setAttempt] = useState(0);
 
     const [flagLock, setFlagLock] = useState<FlagLock | null>(null);
 
@@ -166,7 +179,7 @@ const LabDetailPage = () => {
         } else {
             setLoading(false);
         }
-    }, [labId, role]);
+    }, [labId, role, attempt]);
 
     const handleOpenHint = async (hintId: string) => {
         if (openingHintId) return;
@@ -206,7 +219,17 @@ const LabDetailPage = () => {
     };
 
     if (loading) return <LabDetailSkeleton />;
-    if (error) return <div className="lab-detail-error">{error}</div>;
+    // Не тупик: повторить загрузку или вернуться к списку (на телефоне шапки и нижнего меню на этом экране нет)
+    if (error) return (
+        <div className="lab-detail-page lab-detail-error-screen">
+            {isPhone
+                ? <MobileBackBar label={LAB_MOBILE_TEXT.back} onBack={() => navigate('/labs')} />
+                : <nav className="lab-detail-breadcrumb" aria-label="Навигация">
+                    <button className="lab-detail-breadcrumb-link" onClick={() => navigate('/labs')}>Лабораторные</button>
+                </nav>}
+            <ErrorBanner error={error} onRetry={() => { setError(null); setLoading(true); setAttempt(value => value + 1); }} />
+        </div>
+    );
 
     if (isStaff && teacherLab) {
         return <TeacherView key={teacherLab.id} lab={teacherLab} onBack={() => navigate('/labs')} onEdit={() => navigate(`/labs/${labId}/edit`)}
@@ -292,14 +315,14 @@ const TeacherView = ({ lab, onBack, onEdit, onOpen, onArchiveChange }: TeacherVi
                 {lab.description && (
                     <div className="lab-detail-card">
                         <h3 className="lab-detail-card-title">Описание</h3>
-                        <p className="lab-detail-task-description">{lab.description}</p>
+                        <LinkifiedText as="p" className="lab-detail-task-description" text={lab.description} />
                     </div>
                 )}
 
                 {(lab.goal || lab.environmentUrl || lab.credentials) && (
                     <div className="lab-detail-card">
                         <h3 className="lab-detail-card-title">Задание</h3>
-                        {lab.goal && <p className="lab-detail-task-description">{lab.goal}</p>}
+                        {lab.goal && <LinkifiedText as="p" className="lab-detail-task-description" text={lab.goal} />}
                         {lab.environmentUrl && (
                             <div className="lab-detail-task-row">
                                 <span className="lab-detail-task-label">{LAB_MOBILE_TEXT.standUrl}:</span>
@@ -316,6 +339,9 @@ const TeacherView = ({ lab, onBack, onEdit, onOpen, onArchiveChange }: TeacherVi
                         )}
                     </div>
                 )}
+
+                {lab.manual && <LabManualCard manual={lab.manual} url={teacherManualUrl(lab.id)} className="lab-detail-card"
+                    titleClassName="lab-detail-card-title" />}
 
                 {lab.hints.length > 0 && (
                     <div className="lab-detail-card">
@@ -384,6 +410,12 @@ const TeacherView = ({ lab, onBack, onEdit, onOpen, onArchiveChange }: TeacherVi
                         >
                             <Icon name="edit" size={15} /> {TEACHER_TEXT.edit}
                         </button>
+                        <Link className="lab-detail-btn-outline lab-detail-btn-link" to={reviewPathOf({ tab: 'all', sort: 'oldest', group: '', lab: lab.id, q: '' })}>
+                            {TEACHER_TEXT.reports}
+                        </Link>
+                        <Link className="lab-detail-btn-outline lab-detail-btn-link" to={labQuestionsPath(lab.id)} state={{ labTitle: lab.title }}>
+                            {TEACHER_TEXT.questions}
+                        </Link>
                         <button type="button" className="lab-detail-btn-outline" onClick={() => setDialog('copy')}>
                             {TEACHER_TEXT.copy}
                         </button>

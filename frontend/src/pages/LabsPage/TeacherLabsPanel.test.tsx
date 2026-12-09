@@ -1,12 +1,20 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import LabsPage from './LabsPage';
 import { API, server } from '../../test/mocks/server';
 import { renderPage } from '../../test/render';
 import { setSession } from '../../test/helpers/session';
 import type { TeacherLabListItem } from './useTeacherLabs';
+
+// Ленивые диалоги CB-21 грузятся заранее: иначе под полным прогоном модуль компилируется внутри теста дольше его лимита
+beforeAll(async () => {
+    await Promise.all([
+        import('../../features/labLifecycle/CopyLabsDialog'),
+        import('../../features/labLifecycle/LabActionDialog'),
+    ]);
+}, 30_000);
 
 // Окно копирования грузится лениво вместе с календарём выбора даты: под сбором покрытия это дольше секунды
 const LAZY_DIALOG = { timeout: 10_000 };
@@ -130,7 +138,7 @@ describe('teacher laboratories: archive and copy', () => {
         await user.click(within(single).getByRole('button', { name: 'Скопировать' }));
         await user.click(await screen.findByRole('button', { name: 'Открыть копию' }));
         expect(screen.getByLabelText('Current route')).toHaveTextContent('/labs/copy-1');
-    });
+    }, 15_000); // дважды ждёт ленивый диалог (LAZY_DIALOG) — под полной нагрузкой 5 с не хватает
 
     it('retries a failed list load and loads the next page', async () => {
         let calls = 0;

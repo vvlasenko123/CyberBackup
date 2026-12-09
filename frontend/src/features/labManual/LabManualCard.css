@@ -1,0 +1,14 @@
+/* Методичка в карточке работы: подпись в тон соседним блокам, карточка файла — общий AttachmentCard */
+.lab-manual__note {
+    margin: 4px 0 0;
+    color: var(--attachment-muted, rgba(255, 255, 255, .55));
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+/* На телефоне кнопки «Предпросмотр» и «Скачать» — не меньше 44 px по высоте */
+@media (max-width: 767px) {
+    .lab-manual .attachment-card__actions .attachment-card__action {
+        min-height: 44px;
+    }
+}

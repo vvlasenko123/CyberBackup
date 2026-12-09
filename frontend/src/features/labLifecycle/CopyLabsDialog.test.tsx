@@ -45,7 +45,7 @@ describe('CopyLabsDialog', () => {
         expect(props.onCopied).toHaveBeenCalledTimes(1);
         await user.click(screen.getByRole('button', { name: 'Открыть копию' }));
         expect(props.onOpenCopy).toHaveBeenCalledWith('copy-1');
-    });
+    }, 15_000); // длинный сценарий (ввод, календарь, два окна) под полным прогоном выходит за 5 с — тот же лимит, что у CI с покрытием
 
     it('validates the shift and the date on the client without a request', async () => {
         renderDialog([network]);

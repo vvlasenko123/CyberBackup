@@ -780,3 +780,25 @@
 @media (max-width: 1023.98px) {
     .lab-report-layout { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Кнопка «Задать вопрос» под сообщением о закрытой сдаче (срок истёк) */
+.lab-report-ask {
+    display: block;
+    margin: 12px auto 0;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid #2A3441;
+    border-radius: 12px;
+    background: transparent;
+    color: #E2E8F0;
+    font: 600 14px var(--font-body);
+    cursor: pointer;
+}
+
+/* Карточка «Добавьте файл отчёта» — кнопка выбора файла: сбрасываем вид кнопки */
+button.lab-rm-drop {
+    width: 100%;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}

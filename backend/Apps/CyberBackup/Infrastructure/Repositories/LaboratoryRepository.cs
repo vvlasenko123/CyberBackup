@@ -32,6 +32,16 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
             """, new { LaboratoryId = laboratoryId, Restricted = ids.Length > 0, GroupIds = ids }, transaction, cancellationToken: cancellationToken));
     }
 
+    // Методичка работы для карточки; права уже проверил запрос самой работы
+    private static Task<LaboratoryManualDto?> GetManualAsync(System.Data.Common.DbConnection connection, Guid laboratoryId,
+        CancellationToken cancellationToken)
+        => connection.QueryFirstOrDefaultAsync<LaboratoryManualDto?>(new CommandDefinition("""
+            SELECT id AS "Id", file_name AS "FileName", content_type AS "ContentType", size_bytes AS "SizeBytes",
+                   uploaded_at_utc AS "UploadedAtUtc"
+            FROM laboratory_manuals
+            WHERE laboratory_work_id = @LaboratoryId;
+            """, new { LaboratoryId = laboratoryId }, cancellationToken: cancellationToken));
+
     public Task<bool> CanAccessLaboratoryAsync(Guid studentId, Guid laboratoryId, CancellationToken cancellationToken)
         => _connection.QueryFirstOrDefaultAsync<bool>($"""
             SELECT EXISTS (
@@ -254,12 +264,14 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
             new { StudentId = studentId, LaboratoryId = laboratoryId }, cancellationToken: cancellationToken));
 
         var report = await GetMyReportInternalAsync(connection, studentId, laboratoryId, cancellationToken);
+        var manual = await GetManualAsync(connection, laboratoryId, cancellationToken);
 
         return laboratory with
         {
             DifficultyName = GetDifficultyName(laboratory.Difficulty),
             Hints = hints.ToList(),
-            Report = report
+            Report = report,
+            Manual = manual
         };
     }
 
@@ -1022,7 +1034,8 @@ public sealed class LaboratoryRepository : ILaboratoryRepository
         var groupIds = (await connection.QueryAsync<Guid>(
             new CommandDefinition("SELECT group_id FROM laboratory_groups WHERE laboratory_work_id = @LaboratoryId ORDER BY group_id;",
             new { LaboratoryId = laboratoryId }, cancellationToken: cancellationToken))).ToArray();
-        return laboratory with { Hints = hints, GroupIds = groupIds };
+        var manual = await GetManualAsync(connection, laboratoryId, cancellationToken);
+        return laboratory with { Hints = hints, GroupIds = groupIds, Manual = manual };
     }
 
     /// <inheritdoc />

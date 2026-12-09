@@ -1,4 +1,5 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { it, expect } from 'vitest';
 import { http, HttpResponse } from 'msw';
@@ -94,4 +95,65 @@ it('keeps the teacher filters in place while lab titles and questions load', asy
     expect(await screen.findByText('Иван')).toBeInTheDocument();
     expect(screen.getAllByRole('combobox')).toHaveLength(2);
     expect(container.querySelector('.qst-control--skeleton')).not.toBeInTheDocument();
+});
+
+it('opens a question card as a real link, so it works from the keyboard', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/questions/my`, () => HttpResponse.json([{ ...question, id: 'q9', description: 'Не открывается стенд' }])));
+    renderPage(<QuestionsPage />);
+    const card = await screen.findByRole('link', { name: /Не открывается стенд/ });
+    expect(card).toHaveAttribute('href', '/questions/q9');
+});
+
+function Where() {
+    const location = useLocation();
+    return <output aria-label="Route with search">{location.pathname}{location.search}</output>;
+}
+function openQuestions(entry: string, state?: object) {
+    render(<MemoryRouter initialEntries={[{ pathname: '/questions', search: entry, state }]}><Routes>
+        <Route path="/questions" element={<><QuestionsPage /><Where /></>} />
+        <Route path="*" element={<Where />} />
+    </Routes></MemoryRouter>);
+}
+
+it('shows the student only the questions of the work opened from its card and lets them see all again', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/questions/my`, () => HttpResponse.json([
+        { ...question, id: 'a', laboratoryId: 'lab-7', laboratoryTitle: 'Сети', description: 'Про сети' },
+        { ...question, id: 'b', laboratoryId: 'lab-8', laboratoryTitle: 'Linux', description: 'Про Linux' },
+    ])));
+    openQuestions('?labId=lab-7');
+    expect(await screen.findByText('Про сети')).toBeInTheDocument();
+    expect(screen.queryByText('Про Linux')).not.toBeInTheDocument();
+    expect(screen.getByText('Вопросы по работе «Сети»')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Показать все' }));
+    expect(await screen.findByText('Про Linux')).toBeInTheDocument();
+    expect(screen.getByLabelText('Route with search')).toHaveTextContent(/^\/questions$/);
+});
+
+it('asks a new question about the same work from the filtered list, and explains an empty one', async () => {
+    setSession();
+    server.use(http.get(`${API}/public/api/v1/questions/my`, () => HttpResponse.json([])));
+    openQuestions('?labId=lab-7', { labTitle: 'Сети' });
+    expect(await screen.findByText('По этой работе вопросов пока нет. Задайте первый.')).toBeInTheDocument();
+    expect(screen.getByText('Вопросы по работе «Сети»')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /Задать вопрос/ }));
+    expect(screen.getByLabelText('Route with search')).toHaveTextContent('/questions/new?labId=lab-7');
+});
+
+it('asks the server for the teacher questions of one work by its id', async () => {
+    setSession('teacher');
+    let params = new URLSearchParams();
+    server.use(http.get(`${API}/public/api/v1/teacher/questions/lab-titles`, () => HttpResponse.json(['Сети'])),
+        http.get(`${API}/public/api/v1/teacher/questions`, ({ request }) => {
+            params = new URL(request.url).searchParams;
+            return HttpResponse.json({ items: [{ ...question, laboratoryId: 'lab-7' }], totalCount: 1 });
+        }));
+    openQuestions('?labId=lab-7', { labTitle: 'Сети' });
+    expect(await screen.findByText('Иван')).toBeInTheDocument();
+    expect(params.get('laboratoryId')).toBe('lab-7');
+    expect(params.get('laboratoryTitle')).toBeNull();
+    expect(screen.getByText('Вопросы по работе «Сети»')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Лабораторная' })).not.toBeInTheDocument();
 });

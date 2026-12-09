@@ -115,6 +115,10 @@ public sealed class RoleAccessMatrixTests : IDisposable
         { "student", "POST", "/public/api/v1/teacher/laboratories" },
         { "student", "PUT", $"/public/api/v1/teacher/laboratories/{Id}" },
         { "student", "GET", $"/public/api/v1/teacher/laboratories/{Id}/flag-secret" },
+        // Методичку прикладывает и убирает только преподаватель или администратор; студент читает её по своему маршруту
+        { "student", "PUT", $"/public/api/v1/teacher/laboratories/{Id}/manual" },
+        { "student", "DELETE", $"/public/api/v1/teacher/laboratories/{Id}/manual" },
+        { "student", "GET", $"/public/api/v1/teacher/laboratories/{Id}/manual" },
         { "student", "GET", $"/public/api/v1/teacher/analytics/groups/{Id}" },
         // Группы и пользователи — только администраторы
         { "student", "POST", "/public/api/v1/admin/groups" },
@@ -165,6 +169,8 @@ public sealed class RoleAccessMatrixTests : IDisposable
     [InlineData("GET", "/public/calendar/deadlines")]
     [InlineData("GET", "/public/api/v1/teacher/reports/summary")]
     [InlineData("GET", "/public/api/v1/teacher/gradebook/matrix")]
+    [InlineData("PUT", "/public/api/v1/teacher/laboratories/00000000-0000-0000-0000-000000000001/manual")]
+    [InlineData("GET", "/public/api/v1/laboratories/00000000-0000-0000-0000-000000000001/manual")]
     public async Task Anonymous_request_is_rejected_before_any_service(string method, string path)
     {
         using var response = await Send(method, path, role: null);

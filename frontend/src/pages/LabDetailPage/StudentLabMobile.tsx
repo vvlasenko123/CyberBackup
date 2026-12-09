@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { labQuestionsPath } from '../../features/questions/labQuestions';
 import CopyButton from '../../components/CopyButton/CopyButton';
 import { MobileActionBar, MobileBackBar } from '../../components/MobileUi/MobileUi';
 import { Icon } from '../../components/Icon';
@@ -9,7 +10,11 @@ import StandKeyCard from './StandKeyCard';
 import { LAB_MOBILE_TEXT, parseCredentials } from './labDetailText';
 import type { FlagAttempts, FlagLock } from './flagAttempts';
 import '../../components/MobileUi/MobileUi.css';
+import LabManualCard from '../../features/labManual/LabManualCard';
+import { studentManualUrl, type LabManual } from '../../features/labManual/labManual';
 import { serverNow } from '../../utils/serverClock';
+import { LinkifiedText } from '../../components/LinkifiedText/LinkifiedText';
+import { revisionCommentOf } from './labDetailText';
 
 export type MobileHint = { id: string; orderNumber: number; title: string | null; penaltyPoints: number; isOpened: boolean; text: string | null };
 
@@ -34,6 +39,10 @@ export type MobileLab = {
     allowReportUpload: boolean;
     deadlineAtUtc: string | null;
     flagAttempts?: FlagAttempts | null;
+    /** Методичка к заданию; null — без методички */
+    manual?: LabManual | null;
+    /** Отчёт студента; teacherComment — последний комментарий преподавателя */
+    report?: { teacherComment?: string | null } | null;
 };
 
 type Props = {
@@ -82,11 +91,18 @@ function ReportBanner({ lab }: { lab: MobileLab }) {
         );
     }
     if (lab.reportStatus === 3) {
+        const comment = revisionCommentOf(lab);
         return (
             <div className="lab-m-banner lab-m-banner--warning" role="status">
                 <Icon name="alertCircle" size={24} />
                 <div><p className="lab-m-banner__title">{LAB_MOBILE_TEXT.reportRevision}</p>
-                    <p className="lab-m-banner__text">{LAB_MOBILE_TEXT.reportRevisionHint}</p></div>
+                    {comment ? (
+                        <>
+                            <p className="lab-m-banner__label">{LAB_MOBILE_TEXT.teacherComment}</p>
+                            <LinkifiedText as="p" className="lab-m-banner__text lab-m-banner__quote" text={`«${comment}»`} />
+                        </>
+                    ) : <p className="lab-m-banner__text">{LAB_MOBILE_TEXT.reportRevisionHint}</p>}
+                </div>
             </div>
         );
     }
@@ -124,7 +140,8 @@ export default function StudentLabMobile({ lab, hints, flagLock, openingHintId, 
     const deadlinePassed = Boolean(lab.deadlineAtUtc && new Date(lab.deadlineAtUtc).getTime() < now.getTime());
     const credentials = lab.credentials ? parseCredentials(lab.credentials) : null;
     const reportPath = `/labs/${lab.id}/report`;
-    const openReport = () => navigate(reportPath, { state: { labTitle: lab.title } });
+    const openReport = () => navigate(reportPath, { state: { labTitle: lab.title, deadlineAtUtc: lab.deadlineAtUtc } });
+    const hasReport = lab.reportStatus > 0;
     const sortedHints = hints.slice().sort((a, b) => a.orderNumber - b.orderNumber);
 
     return (
@@ -150,10 +167,13 @@ export default function StudentLabMobile({ lab, hints, flagLock, openingHintId, 
             {(lab.description || lab.goal) && (
                 <section className="lab-m-section" aria-labelledby="lab-m-task">
                     <h2 className="lab-m-h2" id="lab-m-task">{LAB_MOBILE_TEXT.task}</h2>
-                    {lab.description && <p className="lab-m-text">{lab.description}</p>}
-                    {lab.goal && <p className="lab-m-text"><strong>{LAB_MOBILE_TEXT.goal}:</strong> {lab.goal}</p>}
+                    {lab.description && <LinkifiedText as="p" className="lab-m-text" text={lab.description} />}
+                    {lab.goal && <p className="lab-m-text"><strong>{LAB_MOBILE_TEXT.goal}:</strong> <LinkifiedText as="span" text={lab.goal} /></p>}
                 </section>
             )}
+
+            {lab.manual && <LabManualCard manual={lab.manual} url={studentManualUrl(lab.id)} className="lab-m-card"
+                titleClassName="lab-m-card__title" headingLevel="h2" />}
 
             {lab.narrative && (
                 <section className="lab-m-card" aria-labelledby="lab-m-legend">
@@ -222,12 +242,15 @@ export default function StudentLabMobile({ lab, hints, flagLock, openingHintId, 
                 onClick={() => navigate(`/questions/new?labId=${encodeURIComponent(lab.id)}`)}>
                 {LAB_MOBILE_TEXT.ask}
             </button>
+            <Link className="lab-m-questions-link" to={labQuestionsPath(lab.id)} state={{ labTitle: lab.title }}>{LAB_MOBILE_TEXT.myQuestions}</Link>
 
             {lab.allowReportUpload ? (
                 <MobileActionBar note={deadlinePassed && lab.deadlineAtUtc
                     ? LAB_MOBILE_TEXT.deadlinePassed(deadlineDate.format(new Date(lab.deadlineAtUtc))) : undefined}>
-                    <button type="button" className="m-btn m-btn--primary" onClick={openReport} disabled={deadlinePassed}>
-                        {lab.reportStatus === 3 ? LAB_MOBILE_TEXT.uploadFix : LAB_MOBILE_TEXT.upload}
+                    {/* После срока возвращённый отчёт всё равно открывается: там комментарий преподавателя и история */}
+                    <button type="button" className="m-btn m-btn--primary" onClick={openReport} disabled={deadlinePassed && !hasReport}>
+                        {deadlinePassed && hasReport ? LAB_MOBILE_TEXT.openReport
+                            : lab.reportStatus === 3 ? LAB_MOBILE_TEXT.uploadFix : LAB_MOBILE_TEXT.upload}
                     </button>
                 </MobileActionBar>
             ) : lab.reportStatus > 0 && (

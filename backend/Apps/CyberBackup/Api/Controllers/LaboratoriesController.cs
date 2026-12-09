@@ -145,6 +145,24 @@ public sealed class LaboratoriesController : PublicController
     }
 
     /// <summary>
+    /// Открыть или скачать методичку работы: те же права, что у карточки работы
+    /// </summary>
+    [HttpGet("{laboratoryId:guid}/manual")]
+    public async Task<IActionResult> DownloadManual(
+        Guid laboratoryId,
+        [FromServices] ILaboratoryManualService manualService,
+        [FromServices] ILaboratoryManualStorage manualStorage,
+        CancellationToken cancellationToken,
+        [FromQuery] bool inline = false)
+    {
+        var manual = await manualService.GetForStudentAsync(laboratoryId, cancellationToken);
+
+        return this.ProtectedFile(manual.ContentType, manual.FileName, manual.SizeBytes, inline,
+            (destination, offset, length, ct) => manualStorage.CopyToAsync(manual.StoragePath, destination, offset, length, ct),
+            versionTag: manual.Id);
+    }
+
+    /// <summary>
     /// Получить прогресс текущего студента
     /// </summary>
     [HttpGet("progress/my")]
