@@ -101,7 +101,7 @@ try
     var http = new DefaultHttpContext();
     http.Request.Headers.Cookie = $"refresh_token={token}";
     var cookies = new ChunkingCookieManager();
-    var controller = new AuthController(null!, null!, null!, sessions, cookies, Options.Create(new AuthCookieOptions())) {
+    var controller = new AuthController(null!, null!, sessions, cookies, Options.Create(new AuthCookieOptions())) {
         ControllerContext = new ControllerContext { HttpContext = http },
     };
     var actionResult = await controller.Refresh(default);
